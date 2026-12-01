@@ -115,7 +115,9 @@ details.ex + details.ex { margin-top: 8px; }
 details.ex > summary { list-style: none; cursor: pointer; padding: 12px 14px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; min-height: 64px; }
 details.ex > summary::-webkit-details-marker { display: none; }
 .ex-name { font-weight: 600; font-size: 18px; line-height: 1.2; }
-.ex-rx { font: 700 22px/1 var(--display); white-space: nowrap; text-align: right; }
+.ex-rx { grid-column: 1 / -1; font: 600 19px/1.2 var(--display); color: var(--muted); }
+.ex-rx b { font-size: 24px; font-weight: 700; color: var(--text); }
+.ex-rx span { font-weight: 500; }
 .ex-meta { color: var(--muted); font-size: 15px; grid-column: 1 / -1; }
 .ex-body { padding: 0 14px 14px; border-top: 1px solid var(--line); }
 .cue { margin-top: 12px; }
@@ -136,8 +138,16 @@ details.ex.done { border-color: var(--ok); }
 .grp.plain { border-left: 0; padding-left: 0; }
 .grp-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .grp-h { font: 700 24px/1.1 var(--display); }
-.grp-how { color: var(--muted); font-size: 15px; margin: 2px 0 10px; }
-.grp.warm .grp-h { margin-bottom: 10px; }
+.grp.circ { border: 2px solid var(--accent); border-radius: var(--r); padding: 12px; }
+.grp-rounds { font: 600 20px/1.1 var(--display); margin-top: 6px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.grp-rounds b { font-size: 40px; font-weight: 700; }
+.grp-rounds span { margin-left: auto; font: 600 15px/1.2 var(--body); color: var(--muted); }
+.grp-how { font-size: 16px; margin: 8px 0 10px; }
+.grp-how:last-child { margin: 8px 0 0; font-weight: 600; }
+.grp-rest { display: flex; align-items: center; margin: 10px 0 0; padding: 0 14px; font-size: 17px; }
+.grp-rest .badge { flex: none; background: var(--line); color: var(--text); }
+.grp.warm .grp-how { color: var(--muted); margin: 0 0 10px; }
+.grp.warm .grp-h { margin-bottom: 2px; }
 .badge { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-right: 8px; border-radius: 8px; background: var(--text); color: var(--bg); font: 700 17px/1 var(--display); vertical-align: 2px; }
 
 /* Meals */

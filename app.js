@@ -4,7 +4,7 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
-  var VERSION = '9'; // keep in step with version.txt and the ?v= numbers in index.html
+  var VERSION = '10'; // keep in step with version.txt and the ?v= numbers in index.html
   var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks' };
 
   var S = {
@@ -241,12 +241,26 @@
     }).join('') + '</div>';
   }
 
-  function rx(p) {
-    var s = '';
-    if (p.sets && p.reps) s = p.sets + ' × ' + p.reps; else if (p.reps) s = String(p.reps); else if (p.sets) s = p.sets + ' sets';
-    return s;
+  /* "3" -> "3 reps", "5/side" -> "5 reps each side", "20 s" or "10 yd" stay as written. */
+  function repWords(reps) {
+    var r = String(reps === null || reps === undefined ? '' : reps).trim();
+    var m = /^(\d+(?:-\d+)?)(\/side)?$/.exec(r);
+    if (!m) return r.replace(/\s*\/\s*side$/i, ' each side');
+    return m[1] + (m[1] === '1' ? ' rep' : ' reps') + (m[2] ? ' each side' : '');
   }
-  function exercise(p, letter, shown) {
+  function rest(sec) {
+    sec = Number(sec) || 0;
+    if (!sec) return '';
+    return sec >= 60 ? (Math.round(sec / 6) / 10) + ' min' : sec + ' seconds';
+  }
+  function rx(p) {
+    var n = Number(p.sets) || 0, r = repWords(p.reps);
+    if (n && r) return '<b>' + n + '</b> ' + (n === 1 ? 'set' : 'sets') + ' <span>of</span> <b>' + esc(r) + '</b>';
+    if (r) return '<b>' + esc(r) + '</b>';
+    if (n) return '<b>' + n + '</b> ' + (n === 1 ? 'set' : 'sets');
+    return '';
+  }
+  function exercise(p, letter, shown, inRound) {
     var key = p.date + '|' + p.session + '|' + p.exercise;
     var sets = Math.max(1, Number(p.sets) || 1);
     var logs = S.week.log.filter(function (l) { return l.date === p.date && l.session === p.session && String(l.exercise).toLowerCase() === String(p.exercise).toLowerCase(); });
@@ -254,7 +268,7 @@
     var done = 0; for (var i = 1; i <= sets; i++) if (bySet[i]) done++;
     var loaded = LOADED.indexOf(p.category) >= 0 || p.load_lb;
     var parts = (p.notes || '').split('|');
-    var meta = [p.category, p.load_lb ? p.load_lb + ' lb' : '', p.pct_e1rm ? p.pct_e1rm + '% of max' : '', p.rest_sec ? 'rest ' + (p.rest_sec >= 60 ? (Math.round(p.rest_sec / 6) / 10) + ' min' : p.rest_sec + ' s') : '']
+    var meta = [p.category, p.load_lb ? p.load_lb + ' lb' : '', p.pct_e1rm ? p.pct_e1rm + '% of max' : '', p.rest_sec && !inRound ? 'rest ' + (p.rest_sec >= 60 ? (Math.round(p.rest_sec / 6) / 10) + ' min' : p.rest_sec + ' s') : '']
       .filter(Boolean).join(', ');
     var plates = ''; for (i = 1; i <= sets; i++) plates += '<i class="' + (bySet[i] ? 'on' : '') + '"></i>';
     var body = '';
@@ -290,7 +304,7 @@
     if (done >= sets) body += '<p class="note ok" style="margin-top:12px">' + (sets > 1 ? 'All ' + sets + ' sets logged.' : 'Done.') + '</p>';
     if (isCoach()) body += '<div class="row end" style="margin-top:10px"><button class="btn quiet" type="button" data-act="editPlan" data-k="' + esc(key) + '">Edit this row</button></div>';
     return '<details class="ex' + (done >= sets ? ' done' : '') + '" data-k="' + esc(key) + '"' + (S.open[key] ? ' open' : '') + '>' +
-      '<summary><span class="ex-name">' + (letter ? '<span class="badge" aria-hidden="true">' + letter + '</span>' : '') + esc(shown || p.exercise) + '</span><span class="ex-rx">' + esc(rx(p)) + '</span>' +
+      '<summary><span class="ex-name">' + (letter ? '<span class="badge" aria-hidden="true">' + letter + '</span>' : '') + esc(shown || p.exercise) + '</span><span class="ex-rx">' + rx(p) + '</span>' +
       '<span class="ex-meta">' + esc(meta) + '</span><span class="plates" aria-label="' + done + ' of ' + sets + ' sets logged">' + plates + '</span></summary>' +
       '<div class="ex-body">' + body + '</div></details>';
   }
@@ -317,23 +331,29 @@
     return list.length < 3 ? list.join(' then ') : list.slice(0, -1).join(', ') + ', then ' + list[list.length - 1];
   }
   function groupHtml(g) {
-    var cards = g.items.map(function (it) { return exercise(it.p, it.letter, it.name); }).join('');
-    if (g.id === 'warm') return '<div class="grp warm"><h3 class="grp-h">Warm-up</h3>' + cards + '</div>';
+    var cards = g.items.map(function (it) { return exercise(it.p, it.letter, it.name, g.id !== 'warm' && g.id !== 'other'); }).join('');
+    if (g.id === 'warm') return '<div class="grp warm"><h3 class="grp-h">Warm-up</h3><p class="grp-how">Do these in order before circuit one.</p>' + cards + '</div>';
     if (g.id === 'other') return '<div class="grp plain">' + cards + '</div>';
-    var rounds = Math.max.apply(null, g.items.map(function (it) { return Number(it.p.sets) || 1; }));
+    var counts = g.items.map(function (it) { return Number(it.p.sets) || 1; });
+    var rounds = Math.max.apply(null, counts);
+    var even = counts.every(function (c) { return c === rounds; });
     var cats = g.items.map(function (it) { return it.p.category; });
     var main = g.items.filter(function (it) { return it.p.pct_e1rm; })[0];
     var title = main ? 'Main lift' : cats.indexOf('footwork') >= 0 || cats.indexOf('jumps') >= 0 ? 'Feet and jumps'
       : cats.indexOf('core') >= 0 ? 'Finisher' : 'Strength';
-    var names = g.items.map(function (it) { return it.letter; });
-    var how;
-    if (g.items.length === 1) how = rounds + ' sets, resting between them.';
-    else if (main && g.items.length === 2) {
-      var other = g.items.filter(function (it) { return it !== main; })[0];
-      how = 'Superset. Do ' + other.letter + ' during the rest after each set of ' + main.letter + '. ' + rounds + ' rounds.';
-    } else how = (g.items.length === 2 ? 'Superset. ' : 'Circuit. ') + 'Do ' + joinNames(names) + ', then rest. ' + rounds + ' rounds.';
-    return '<div class="grp"><div class="grp-top"><h3 class="grp-h">Circuit ' + (NUM_WORDS[g.n - 1] || g.n) + '</h3><span class="tag">' + title + '</span></div>' +
-      '<p class="grp-how">' + esc(how) + '</p>' + cards + '</div>';
+    var pause = rest(Math.max.apply(null, g.items.map(function (it) { return Number(it.p.rest_sec) || 0; })));
+    var single = g.items.length === 1;
+    var kind = single ? 'Straight sets' : g.items.length === 2 ? 'Superset' : 'Circuit';
+    var word = single ? 'set' : 'round';
+    var restLine = '<p class="grp-rest"><span class="badge" aria-hidden="true">&#8635;</span><span>' + (pause ? 'Rest ' + esc(pause) + '.' : 'Short rest.') +
+      (single ? '' : ' That is one round.') + '</span></p>';
+    var letters = g.items.map(function (it) { return it.letter; });
+    var lead = single ? 'Do a set, rest, and repeat.'
+      : 'One round is one set of ' + joinNames(letters).replace(/ then /g, ' and ').replace(/, and /, ' and ') + ', back to back with no rest in between.';
+    return '<div class="grp circ"><div class="grp-top"><h3 class="grp-h">Circuit ' + (NUM_WORDS[g.n - 1] || g.n) + '</h3><span class="tag">' + title + '</span></div>' +
+      '<p class="grp-rounds"><b>' + rounds + '</b> ' + word + 's<span>' + kind + (single ? '' : ' of ' + g.items.length + ' moves') + '</span></p>' +
+      '<p class="grp-how">' + lead + '</p>' + cards + restLine +
+      '<p class="grp-how">Finish all ' + rounds + ' ' + word + 's before you move on.' + (even ? '' : ' Moves with fewer sets drop out of the last rounds.') + '</p></div>';
   }
 
   function sessionsFor(d) {
