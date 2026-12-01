@@ -4,7 +4,7 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
-  var VERSION = '10'; // keep in step with version.txt and the ?v= numbers in index.html
+  var VERSION = '11'; // keep in step with version.txt and the ?v= numbers in index.html
   var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks' };
 
   var S = {
@@ -255,7 +255,8 @@
   }
   function rx(p) {
     var n = Number(p.sets) || 0, r = repWords(p.reps);
-    if (n && r) return '<b>' + n + '</b> ' + (n === 1 ? 'set' : 'sets') + ' <span>of</span> <b>' + esc(r) + '</b>';
+    var at = p.load_lb ? ' <span>at</span> <b>' + esc(p.load_lb) + ' lb</b>' : '';
+    if (n && r) return '<b>' + n + '</b> ' + (n === 1 ? 'set' : 'sets') + ' <span>of</span> <b>' + esc(r) + '</b>' + at;
     if (r) return '<b>' + esc(r) + '</b>';
     if (n) return '<b>' + n + '</b> ' + (n === 1 ? 'set' : 'sets');
     return '';
@@ -268,7 +269,7 @@
     var done = 0; for (var i = 1; i <= sets; i++) if (bySet[i]) done++;
     var loaded = LOADED.indexOf(p.category) >= 0 || p.load_lb;
     var parts = (p.notes || '').split('|');
-    var meta = [p.category, p.load_lb ? p.load_lb + ' lb' : '', p.pct_e1rm ? p.pct_e1rm + '% of max' : '', p.rest_sec && !inRound ? 'rest ' + (p.rest_sec >= 60 ? (Math.round(p.rest_sec / 6) / 10) + ' min' : p.rest_sec + ' s') : '']
+    var meta = [p.category, p.pct_e1rm ? p.pct_e1rm + '% of max' : '', p.rest_sec && !inRound ? 'rest ' + (p.rest_sec >= 60 ? (Math.round(p.rest_sec / 6) / 10) + ' min' : p.rest_sec + ' s') : '']
       .filter(Boolean).join(', ');
     var plates = ''; for (i = 1; i <= sets; i++) plates += '<i class="' + (bySet[i] ? 'on' : '') + '"></i>';
     var body = '';
@@ -373,6 +374,8 @@
   }
 
   function meals(d) {
+    /* Nothing to show until a food plan exists or a meal has been logged that day. */
+    if (!(S.week.foodPlan || []).length && !(S.week.meals || []).some(function (m) { return m.date === d; })) return '';
     if (!isCoach() && d > S.week.today) return '';
     var kind = isADay(d) ? 'A' : dayInfo(d).day === 'B' ? 'B' : 'off';
     var dayNo = Math.floor(utc(d).getTime() / 86400000);
