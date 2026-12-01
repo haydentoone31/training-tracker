@@ -187,12 +187,11 @@
       '<div class="g-card"><b></b><span></span><em></em></div><div class="g-card"><b></b><span></span><em></em></div>' +
       '<div class="g-card tall"><b></b><span></span><em></em></div><div class="g-card"><b></b><span></span><em></em></div><div class="g-card"><b></b><span></span><em></em></div></div>';
     return ghost + '<div class="pin"><form class="pin-box" data-form="login" autocomplete="off">' +
-      '<h1>Enter PIN</h1>' +
+      '<h1>Please enter your PIN.</h1>' +
       '<label class="sr" for="pin">PIN</label>' +
-      '<input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="12" required aria-describedby="pinMsg pinHelp" autofocus>' +
+      '<input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="12" required aria-describedby="pinMsg" autofocus>' +
       '<p id="pinMsg" class="note stop"' + (msg ? '' : ' hidden') + '>' + esc(msg || '') + '</p>' +
-      '<button class="btn primary block" type="submit">Sign in</button>' +
-      '<p id="pinHelp" class="muted small">Training Tracker is private to one family. The PIN keeps casual visitors out; it is not bank-level security.</p></form></div>';
+      '<button class="btn primary block" type="submit">Sign in</button></form></div>';
   }
 
   /* ---------- today ---------- */

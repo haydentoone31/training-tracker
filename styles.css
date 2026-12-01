@@ -93,7 +93,7 @@ legend { font-weight: 600; font-size: 15px; padding: 0; margin-bottom: 6px; }
 .g-card em { grid-column: 1 / -1; height: 9px; width: 96px; border-radius: 5px; background: var(--accent); }
 .pin { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 20px; background: color-mix(in srgb, var(--bg) 55%, transparent); }
 .pin-box { width: min(100%, 380px); text-align: center; display: grid; gap: 16px; }
-.pin h1 { font: 700 clamp(44px, 14vw, 60px)/1 var(--display); letter-spacing: .01em; }
+.pin h1 { font: 700 clamp(34px, 10.5vw, 46px)/1.05 var(--display); letter-spacing: .01em; }
 .pin input { font: 700 clamp(48px, 16vw, 68px)/1 var(--display); letter-spacing: .28em; text-indent: .28em; text-align: center; min-height: 104px; padding: 8px; border-width: 2px; border-color: var(--text); background: var(--surface); border-radius: 18px; }
 .pin input:focus-visible { border-color: var(--accent); outline-offset: 3px; }
 .pin .btn { min-height: 56px; font-size: 19px; }
