@@ -222,7 +222,7 @@
           : ['ok', 'Class was light. Run the full session as planned.']);
       }
     }
-    return out.map(function (n) { return '<p class="note ' + n[0] + '">' + esc(n[1]) + '</p>'; }).join('');
+    return out.length ? '<div class="advice">' + out.map(function (n) { return '<p class="note ' + n[0] + '">' + esc(n[1]) + '</p>'; }).join('') + '</div>' : '';
   }
 
   function strip() {
@@ -437,7 +437,7 @@
       '<p class="muted small" style="margin-top:8px">Out of 42 planned meals.</p></div></section>';
     var from14 = addDays(p.today, -13), load = 0, cnt = 0;
     p.sessions.concat(p.school).forEach(function (s) { if (s.date >= from14) { load += (Number(s.rpe_0to10) || 0) * (Number(s.duration_min) || 0); cnt++; } });
-    h += '<section><h2>Training load, last 14 days</h2><div class="card"><div class="stat"><span>' + cnt + ' sessions and classes</span><b>' + Math.round(load) + '</b></div>' +
+    h += '<section><h2>Training load, last 14 days</h2><div class="card"><div class="stat"><span>' + cnt + (cnt === 1 ? ' session or class' : ' sessions and classes') + '</span><b>' + Math.round(load) + '</b></div>' +
       '<p class="muted small">Load is effort times minutes, added up.</p></div></section>';
     if (p.body) {
       h += '<section><h2>Body</h2><div class="card">' + (p.body.length ? '<ul class="list">' + p.body.slice(-6).reverse().map(function (b) {
