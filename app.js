@@ -4,6 +4,7 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
+  var VERSION = '5'; // keep in step with version.txt and the ?v= numbers in index.html
   var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks' };
 
   var S = {
@@ -160,6 +161,7 @@
     if (!quiet) { S.busy = true; render(); }
     return api('week', date ? { date: date } : {}).then(function (data) {
       S.week = data; S.role = data.role; store(LS.role, data.role); S.offline = false;
+      S.loadedAt = Date.now();
       if (!S.date || S.date < data.week.start || S.date > data.week.end) S.date = date || data.today;
       cacheWeek(data);
       S.queue.forEach(applyLocal);
@@ -628,11 +630,36 @@
 
   window.addEventListener('online', function () { S.offline = false; flush(); });
   setInterval(function () { if (S.queue.length) { S.offline = false; flush(); } }, 30000);
-  document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && S.token && S.week && S.week.today !== localToday()) loadWeek(null, true);
-  });
+  /* Keeps an open or restored page current: newest site files first, then newest data. */
+  function checkVersion() {
+    return fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (v) {
+      v = String(v).trim();
+      var tried = null; try { tried = sessionStorage.getItem('tt_reloaded'); } catch (e) { /* ignore */ }
+      if (!/^\d+$/.test(v) || v === VERSION || tried === v) return;
+      try { sessionStorage.setItem('tt_reloaded', v); } catch (e) { /* ignore */ }
+      location.replace(location.pathname + '?v=' + v);
+    }).catch(function () { /* offline: keep what is loaded */ });
+  }
+  function typing() {
+    var el = document.activeElement;
+    return $dlg.open || (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+  }
+  function refresh() {
+    if (document.hidden) return;
+    checkVersion();
+    if (!S.token || !S.week || S.busy || typing()) return;
+    if (Date.now() - (S.loadedAt || 0) < 20000) return;
+    var newDay = S.week.today !== localToday();
+    if (newDay) S.date = null;
+    S.progress = null; S.notes = null;
+    loadWeek(newDay ? null : S.date, true);
+  }
+  document.addEventListener('visibilitychange', refresh);
+  window.addEventListener('pageshow', function (ev) { if (ev.persisted) refresh(); });
+  window.addEventListener('focus', refresh);
 
   /* ---------- start ---------- */
   render();
+  checkVersion();
   if (S.token) loadWeek();
 })();
