@@ -4,7 +4,7 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
-  var VERSION = '7'; // keep in step with version.txt and the ?v= numbers in index.html
+  var VERSION = '8'; // keep in step with version.txt and the ?v= numbers in index.html
   var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks' };
 
   var S = {
@@ -681,7 +681,11 @@
   window.addEventListener('focus', refresh);
 
   /* ---------- start ---------- */
-  render();
   checkVersion();
-  if (S.token) loadWeek();
+  if (S.token) {
+    // Show the last saved copy of this week at once, then replace it with fresh data.
+    var saved = readJson(LS.weeks, {})[monday(localToday())];
+    if (saved) { S.week = saved; S.date = localToday(); S.queue.forEach(applyLocal); render(); loadWeek(null, true); }
+    else loadWeek();
+  } else render();
 })();
