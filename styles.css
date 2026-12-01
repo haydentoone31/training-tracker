@@ -125,6 +125,7 @@ details.ex > summary::-webkit-details-marker { display: none; }
 details.ex.done { border-color: var(--ok); }
 .setrow { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 12px; align-items: end; }
 .setrow .btn { grid-column: 1 / -1; }
+.setrow input[type=hidden] { display: none; }
 .logged { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; padding: 4px 4px 4px 12px; border-radius: var(--r-sm); background: var(--ok-bg); color: var(--ok); font-weight: 600; }
 .logged .btn { color: inherit; min-height: 44px; }
 

@@ -4,7 +4,7 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
-  var VERSION = '5'; // keep in step with version.txt and the ?v= numbers in index.html
+  var VERSION = '6'; // keep in step with version.txt and the ?v= numbers in index.html
   var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks' };
 
   var S = {
@@ -205,6 +205,7 @@
     if (k === 'weekend') return 'Weekend';
     return '';
   }
+  function dayNote(n) { return n && !/^(a|b|a\/b) day$/i.test(String(n).trim()) ? n : ''; }
   function rowFor(list, d) { return (list || []).filter(function (r) { return r.date === d; })[0] || null; }
 
   function advice(d) {
@@ -212,10 +213,10 @@
     var rd = rowFor(S.week.readiness, d), sc = rowFor(S.week.school, d);
     var pain = rd && rd.pain === 'yes';
     var shortSleep = rd && typeof rd.sleep_h === 'number' && rd.sleep_h < 6;
-    if (pain) out.push(['stop', 'Pain reported' + (rd.pain_area ? ' (' + rd.pain_area.replace('-', ' and ') + ')' : '') + '. No loaded work through pain. Tell Hayden before training.']);
+    if (pain) out.push(['stop', 'Pain reported' + (rd.pain_area ? ' (' + rd.pain_area.replace('-', ' and ') + ')' : '') + '. No loaded work through pain. Tell your coach before training.']);
     if (shortSleep) out.push(['warn', 'Under 6 hours of sleep. Intensity comes down today.']);
     if (isADay(d)) {
-      if (!sc) out.push(['warn', 'Log class effort after football class. It sets tonight\'s session.']);
+      if (!sc) { if (d <= S.week.today) out.push(['warn', 'Log class effort after football class. It sets tonight\'s session.']); }
       else {
         var rpe = Number(sc.rpe_0to10) || 0;
         var tier = rpe >= 8 ? 2 : rpe >= 5 ? 1 : 0;
@@ -259,14 +260,23 @@
     var body = '';
     if (parts[0] && parts[0].trim()) body += '<p class="cue"><strong>Cue:</strong> ' + esc(parts[0].trim()) + '</p>';
     if (parts[1] && parts[1].trim()) body += '<p class="muted small" style="margin-top:4px">Why: ' + esc(parts.slice(1).join('|').trim()) + '</p>';
+    var countable = /^\d+(-\d+)?(\/side)?$/.test(String(p.reps === null || p.reps === undefined ? '' : p.reps).trim());
     var repGuess = parseInt(p.reps, 10); if (!isFinite(repGuess)) repGuess = '';
+    var locked = !isCoach() && p.date > S.week.today;
     var lastW = p.load_lb || '';
     for (i = 1; i <= sets; i++) {
       var l = bySet[i];
       if (l) {
         if (l.weight_lb) lastW = l.weight_lb;
-        body += '<div class="logged"><span>Set ' + i + ': ' + (l.weight_lb ? esc(l.weight_lb) + ' lb × ' : '') + esc(l.reps) + (loaded ? '' : ' done') + (l.rpe ? ', effort ' + esc(l.rpe) : '') + '</span>' +
+        body += '<div class="logged"><span>Set ' + i + ': ' + (!countable ? 'done' : (l.weight_lb ? esc(l.weight_lb) + ' lb × ' + esc(l.reps) : esc(l.reps) + ' reps')) + (l.rpe ? ', effort ' + esc(l.rpe) : '') + '</span>' +
           '<button class="btn quiet" type="button" data-act="undoSet" data-k="' + esc(key) + '" data-set="' + i + '">Remove</button></div>';
+      } else if (locked) {
+        body += '<p class="muted small" style="margin-top:12px">Logging opens on the day.</p>';
+        break;
+      } else if (!countable) {
+        body += '<form class="setrow" data-form="set" data-k="' + esc(key) + '" data-set="' + i + '"><input type="hidden" name="reps" value="1">' +
+          '<button class="btn primary" type="submit">Mark ' + (sets > 1 ? 'set ' + i + ' ' : '') + 'done</button></form>';
+        break;
       } else {
         var id = 'f' + Math.abs(hash(key + i));
         body += '<form class="setrow" data-form="set" data-k="' + esc(key) + '" data-set="' + i + '">' +
@@ -277,7 +287,7 @@
         break; // one open set at a time keeps the card short
       }
     }
-    if (done >= sets) body += '<p class="note ok" style="margin-top:12px">All ' + sets + ' set' + (sets > 1 ? 's' : '') + ' logged.</p>';
+    if (done >= sets) body += '<p class="note ok" style="margin-top:12px">' + (sets > 1 ? 'All ' + sets + ' sets logged.' : 'Done.') + '</p>';
     if (isCoach()) body += '<div class="row end" style="margin-top:10px"><button class="btn quiet" type="button" data-act="editPlan" data-k="' + esc(key) + '">Edit this row</button></div>';
     return '<details class="ex' + (done >= sets ? ' done' : '') + '" data-k="' + esc(key) + '"' + (S.open[key] ? ' open' : '') + '>' +
       '<summary><span class="ex-name">' + esc(p.exercise) + '</span><span class="ex-rx">' + esc(rx(p)) + '</span>' +
@@ -293,6 +303,7 @@
   }
   function wrapUp(d, name) {
     var s = S.week.sessions.filter(function (x) { return x.date === d && x.session === name; })[0];
+    if (!isCoach() && d > S.week.today) return '';
     var id = 'w' + Math.abs(hash(d + name));
     return '<form class="card" style="margin-top:10px" data-form="session" data-session="' + esc(name) + '">' +
       '<h3>Finish the session</h3>' + (s ? '<p class="note ok" style="margin-top:8px">Saved: ' + esc(s.duration_min) + ' min, effort ' + esc(s.rpe_0to10) + '.</p>' : '') +
@@ -302,6 +313,7 @@
   }
 
   function meals(d) {
+    if (!isCoach() && d > S.week.today) return '';
     var kind = isADay(d) ? 'A' : dayInfo(d).day === 'B' ? 'B' : 'off';
     var dayNo = Math.floor(utc(d).getTime() / 86400000);
     return '<section><h2>Food</h2><div class="card">' + SLOTS.map(function (sl) {
@@ -332,7 +344,7 @@
         s.rows.map(exercise).join('') + wrapUp(d, s.name) + '</section>';
     });
     h += meals(d);
-    setTop(d === S.week.today ? 'Today' : longDate(d), [d === S.week.today ? longDate(d) : '', dayLabel(info.day), info.note].filter(Boolean).join(', '));
+    setTop(d === S.week.today ? 'Today' : longDate(d), [d === S.week.today ? longDate(d) : '', dayLabel(info.day), dayNote(info.note)].filter(Boolean).join(', '));
     return h;
   }
 
@@ -350,7 +362,7 @@
       var k = d.day === 'A' || d.day === 'A/B';
       return '<button type="button" class="daybtn' + (d.date === w.today ? ' today' : '') + '" data-act="pick" data-date="' + d.date + '" data-go="today">' +
         '<span><span class="muted small">' + WEEKDAYS[x.getUTCDay()] + '</span><br><span class="d">' + x.getUTCDate() + '</span></span>' +
-        '<span><strong>' + esc(sub) + '</strong><br><span class="muted small">' + (logged ? logged + ' sets logged' : (ss.length ? 'Nothing logged yet' : (d.note ? esc(d.note) : 'Rest'))) + '</span></span>' +
+        '<span><strong>' + esc(sub) + '</strong><br><span class="muted small">' + (logged ? logged + (logged === 1 ? ' set logged' : ' sets logged') : (ss.length ? 'Nothing logged yet' : (dayNote(d.note) ? esc(dayNote(d.note)) : 'Rest'))) + '</span></span>' +
         (dayLabel(d.day) ? '<span class="tag' + (k ? ' a' : '') + '">' + esc(dayLabel(d.day)) + '</span>' : '<span></span>') + '</button>';
     }).join('');
     return h;
@@ -366,6 +378,10 @@
   function viewCheckin() {
     var d = S.date, r = rowFor(S.week.readiness, d) || {}, c = rowFor(S.week.school, d) || {};
     setTop('Check-in', longDate(d));
+    if (!isCoach() && d > S.week.today) {
+      return '<div class="card"><h3>Check-in opens on the day</h3><p class="muted" style="margin-top:4px">' + esc(longDate(d)) + ' has not happened yet.</p>' +
+        '<button class="btn block" style="margin-top:12px" type="button" data-act="pick" data-date="' + S.week.today + '">Go to today</button></div>';
+    }
     var five = [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']];
     var heavy = String(c.heavy_lifts || '').split(',');
     var h = '<section><h2>Morning</h2><form class="card" data-form="readiness">' +
@@ -497,7 +513,7 @@
   function render() {
     var signedIn = !!S.token;
     $top.hidden = !signedIn; $tabs.hidden = !signedIn;
-    if (!signedIn) { $main.innerHTML = viewPin(render.msg); render.msg = ''; paintSync(); $sync.hidden = true; return; }
+    if (!signedIn) { $main.innerHTML = viewPin(render.msg); render.msg = ''; paintSync(); $sync.hidden = true; var pinEl = document.getElementById('pin'); if (pinEl) pinEl.focus(); return; }
     paintSync();
     Array.prototype.forEach.call($tabs.querySelectorAll('button'), function (b) {
       if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
@@ -543,7 +559,12 @@
     var t = ev.target.closest('[data-tab],[data-act]'); if (!t) return;
     if (t.dataset.tab) { go(t.dataset.tab); return; }
     var a = t.dataset.act;
-    if (a === 'pick') { S.date = t.dataset.date; if (t.dataset.go) go(t.dataset.go); else render(); }
+    if (a === 'pick') {
+      S.date = t.dataset.date;
+      if (t.dataset.go) S.tab = t.dataset.go;
+      render.keepScroll = !t.dataset.go;
+      if (S.date < S.week.week.start || S.date > S.week.week.end) loadWeek(S.date); else render();
+    }
     else if (a === 'week') { render.keepScroll = false; loadWeek(t.dataset.date); }
     else if (a === 'reload') loadWeek(S.date);
     else if (a === 'flush') { S.offline = false; flush(); toast('Sending now.'); }
@@ -649,6 +670,7 @@
     checkVersion();
     if (!S.token || !S.week || S.busy || typing()) return;
     if (Date.now() - (S.loadedAt || 0) < 20000) return;
+    S.loadedAt = Date.now();
     var newDay = S.week.today !== localToday();
     if (newDay) S.date = null;
     S.progress = null; S.notes = null;
