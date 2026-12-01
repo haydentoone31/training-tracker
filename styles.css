@@ -129,6 +129,17 @@ details.ex.done { border-color: var(--ok); }
 .logged { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; padding: 4px 4px 4px 12px; border-radius: var(--r-sm); background: var(--ok-bg); color: var(--ok); font-weight: 600; }
 .logged .btn { color: inherit; min-height: 44px; }
 
+/* Circuits */
+.grp { margin-top: 20px; padding-left: 12px; border-left: 4px solid var(--accent); }
+.grp:first-of-type { margin-top: 0; }
+.grp.warm { border-left-color: var(--line); }
+.grp.plain { border-left: 0; padding-left: 0; }
+.grp-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.grp-h { font: 700 24px/1.1 var(--display); }
+.grp-how { color: var(--muted); font-size: 15px; margin: 2px 0 10px; }
+.grp.warm .grp-h { margin-bottom: 10px; }
+.badge { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-right: 8px; border-radius: 8px; background: var(--text); color: var(--bg); font: 700 17px/1 var(--display); vertical-align: 2px; }
+
 /* Meals */
 .meal { padding: 12px 0; border-top: 1px solid var(--line); }
 .meal:first-child { border-top: 0; padding-top: 0; }
