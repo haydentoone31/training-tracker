@@ -182,13 +182,17 @@
     render();
   }
   function viewPin(msg) {
-    return '<div class="pin"><h1>Training Tracker</h1>' +
-      '<p class="muted" style="margin:8px 0 22px">Enter your PIN to open the plan.</p>' +
-      '<form data-form="login" autocomplete="off"><label for="pin">PIN</label>' +
-      '<input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="12" required aria-describedby="pinMsg" autofocus>' +
-      '<p id="pinMsg" class="note stop" style="margin-top:12px"' + (msg ? '' : ' hidden') + '>' + esc(msg || '') + '</p>' +
-      '<button class="btn primary block" style="margin-top:14px" type="submit">Sign in</button></form>' +
-      '<p class="muted small" style="margin-top:22px">This site is private to one family. The PIN keeps casual visitors out; it is not bank-level security.</p></div>';
+    // The shapes behind the blur are placeholders. No plan or log data is loaded before sign-in.
+    var ghost = '<div class="ghost" aria-hidden="true"><div class="g-strip"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>' +
+      '<div class="g-card"><b></b><span></span><em></em></div><div class="g-card"><b></b><span></span><em></em></div>' +
+      '<div class="g-card tall"><b></b><span></span><em></em></div><div class="g-card"><b></b><span></span><em></em></div><div class="g-card"><b></b><span></span><em></em></div></div>';
+    return ghost + '<div class="pin"><form class="pin-box" data-form="login" autocomplete="off">' +
+      '<h1>Enter PIN</h1>' +
+      '<label class="sr" for="pin">PIN</label>' +
+      '<input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="12" required aria-describedby="pinMsg pinHelp" autofocus>' +
+      '<p id="pinMsg" class="note stop"' + (msg ? '' : ' hidden') + '>' + esc(msg || '') + '</p>' +
+      '<button class="btn primary block" type="submit">Sign in</button>' +
+      '<p id="pinHelp" class="muted small">Training Tracker is private to one family. The PIN keeps casual visitors out; it is not bank-level security.</p></form></div>';
   }
 
   /* ---------- today ---------- */
