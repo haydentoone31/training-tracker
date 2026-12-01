@@ -4,7 +4,7 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
-  var VERSION = '6'; // keep in step with version.txt and the ?v= numbers in index.html
+  var VERSION = '7'; // keep in step with version.txt and the ?v= numbers in index.html
   var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks' };
 
   var S = {
@@ -658,7 +658,7 @@
       var tried = null; try { tried = sessionStorage.getItem('tt_reloaded'); } catch (e) { /* ignore */ }
       if (!/^\d+$/.test(v) || v === VERSION || tried === v) return;
       try { sessionStorage.setItem('tt_reloaded', v); } catch (e) { /* ignore */ }
-      location.replace(location.pathname + '?v=' + v);
+      location.replace(location.pathname + '?v=' + v + '&r=' + Date.now().toString(36));
     }).catch(function () { /* offline: keep what is loaded */ });
   }
   function typing() {
