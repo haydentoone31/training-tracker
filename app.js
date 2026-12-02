@@ -4,7 +4,7 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
-  var VERSION = '17'; // keep in step with version.txt and the ?v= numbers in index.html
+  var VERSION = '18'; // keep in step with version.txt and the ?v= numbers in index.html
   var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks', snooze: 'tt_snooze', vapid: 'tt_vapid', pushSaved: 'tt_push_saved', banner: 'tt_alert_banner' };
 
   var S = {
@@ -638,7 +638,7 @@
       h += '<section><h2>Coach tools</h2>' +
         '<form class="card" data-form="test"><h3>Add a test result</h3><div class="grid2 field"><div><label for="td">Date</label><input id="td" name="date" type="date" required value="' + esc(S.week ? S.week.today : '') + '"></div>' +
         '<div><label for="tt">Test</label><select id="tt" name="test" required>' + Object.keys(TEST_NAMES).map(function (k) { return '<option value="' + k + '">' + TEST_NAMES[k] + '</option>'; }).join('') + '</select></div></div>' +
-        '<div class="grid3 field"><div><label for="tk">Kind</label><select id="tk" name="kind"><option value="2RM">2-rep best</option><option value="school_1RM">School max</option><option value="athletic">Athletic</option></select></div>' +
+        '<div class="grid3 field"><div><label for="tk">Kind</label><select id="tk" name="kind"><option value="school_1RM">School max</option><option value="athletic">Athletic</option><option value="2RM">2-rep best (old)</option></select></div>' +
         '<div><label for="tv">Result</label><input id="tv" name="value" type="number" inputmode="decimal" step="0.01" min="0" required></div>' +
         '<div><label for="tu">Unit</label><select id="tu" name="unit"><option>lb</option><option>s</option><option>in</option><option>ft</option><option>reps</option><option>m</option><option>cm</option></select></div></div>' +
         '<button class="btn block" style="margin-top:12px" type="submit">Save test</button></form>' +
