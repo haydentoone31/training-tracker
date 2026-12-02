@@ -4,7 +4,7 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
-  var VERSION = '19'; // keep in step with version.txt and the ?v= numbers in index.html
+  var VERSION = '20'; // keep in step with version.txt and the ?v= numbers in index.html
   var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks', snooze: 'tt_snooze', vapid: 'tt_vapid', pushSaved: 'tt_push_saved', banner: 'tt_alert_banner' };
 
   var S = {
@@ -443,13 +443,15 @@
   function blockSection() {
     var w = S.week, st = w.settings || {}, rows = w.block || [];
     if (!st.block_name) return '';
-    var wk = 0;
-    if (st.block_start && /^\d{4}-\d{2}-\d{2}$/.test(st.block_start)) {
-      var n = Math.floor((utc(w.week.start) - utc(mondayOf(st.block_start))) / 864e5 / 7) + 1;
-      if (n >= 1 && n <= 4) wk = n;
+    var wk = 0, total = 4, isDate = /^\d{4}-\d{2}-\d{2}$/;
+    if (st.block_start && isDate.test(st.block_start)) {
+      var start = mondayOf(st.block_start);
+      if (st.block_end && isDate.test(st.block_end)) total = Math.max(1, Math.min(4, Math.ceil(((utc(st.block_end) - utc(start)) / 864e5 + 1) / 7)));
+      var n = Math.floor((utc(w.week.start) - utc(start)) / 864e5 / 7) + 1;
+      if (n >= 1 && n <= total) wk = n;
     }
     var h = '<section class="blk"><h2>This block</h2><p class="muted">' + esc(st.block_name) +
-      (wk ? '. This is week ' + wk + ' of 4' + (wk === 4 ? ', the lighter week.' : '; week 4 is lighter.') : '.') + '</p>';
+      (wk ? '. This is week ' + wk + ' of ' + total + (total === 4 ? (wk === 4 ? ', the lighter week.' : '; week 4 is lighter.') : '.') : '.') + '</p>';
     if (!rows.length) return h + '<p class="muted small">The block plan shows here once it is posted.</p></section>';
     h += '<p class="muted small">"3 x 8 at 65%" means 3 sets of 8 reps at 65% of your max. Today\'s plan shows the weight.</p>';
     var days = [], by = {};
