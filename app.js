@@ -4,7 +4,7 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
-  var VERSION = '12'; // keep in step with version.txt and the ?v= numbers in index.html
+  var VERSION = '13'; // keep in step with version.txt and the ?v= numbers in index.html
   var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks', snooze: 'tt_snooze', vapid: 'tt_vapid', pushSaved: 'tt_push_saved', banner: 'tt_alert_banner' };
 
   var S = {
@@ -707,7 +707,7 @@
       body = '<p class="small">Get a reminder when the morning check-in or the football class entry is still missing.</p>' +
         '<button class="btn primary block" style="margin-top:10px" type="button" data-act="pushOn"' + (PUSH.checked ? '' : ' disabled') + '>Turn on alerts</button>';
     }
-    var who = isCoach() ? '<p class="muted small" style="margin-top:10px">Reminders go only to phones signed in with Ike\'s PIN. Phones with alerts on: ' + esc(f.athleteDevices || 0) + ' with Ike\'s PIN, ' + esc((f.devices || 0) - (f.athleteDevices || 0)) + ' with yours.</p>'
+    var who = isCoach() ? '<p class="muted small" style="margin-top:10px">Reminders go only to phones signed in with the shared PIN. Phones with alerts on: ' + esc(f.athleteDevices || 0) + ' with the shared PIN, ' + esc((f.devices || 0) - (f.athleteDevices || 0)) + ' with yours.</p>'
       : '<p class="muted small" style="margin-top:10px">Morning reminder around 7 on school days and 9 on other days. On A days, a class reminder around 10, and again after 3 if it is still missing.</p>';
     return '<section><h2>Phone alerts</h2><div class="card">' + body + who + '</div></section>';
   }
@@ -731,7 +731,7 @@
     if (!wz || S.role === 'family') return '';
     var body;
     if (wz.state === 'no_keys') {
-      body = isCoach() ? '<p class="small">Not set up yet. When the band arrives, open the Sheet and choose Ike Tracker, then WHOOP setup.</p>'
+      body = isCoach() ? '<p class="small">Not set up yet. When the band arrives, open the Sheet and use its tracker menu: WHOOP setup.</p>'
         : '<p class="small">Not set up yet. Your coach turns this on when the band arrives.</p>';
     } else if (wz.state === 'connected') {
       body = '<p class="note ok">Connected. Sleep and recovery fill in each morning.</p>' +
