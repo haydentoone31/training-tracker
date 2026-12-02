@@ -4,7 +4,7 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
-  var VERSION = '16'; // keep in step with version.txt and the ?v= numbers in index.html
+  var VERSION = '17'; // keep in step with version.txt and the ?v= numbers in index.html
   var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks', snooze: 'tt_snooze', vapid: 'tt_vapid', pushSaved: 'tt_push_saved', banner: 'tt_alert_banner' };
 
   var S = {
@@ -221,12 +221,16 @@
       if (!sc) { if (d <= S.week.today) out.push(['warn', 'Log class effort after football class. It sets tonight\'s session.']); }
       else {
         var rpe = Number(sc.rpe_0to10) || 0;
-        var tier = rpe >= 8 ? 2 : rpe >= 5 ? 1 : 0;
-        var whoopLow = rd && typeof rd.whoop_recovery_pct === 'number' && rd.whoop_recovery_pct < 34 && (shortSleep || rd.soreness_1to5 >= 4);
-        if (whoopLow) tier = Math.min(2, tier + 1);
-        if (pain || shortSleep) tier = 2;
-        out.push(tier === 2 ? ['stop', 'Recovery only tonight. No heavy lifting.']
-          : tier === 1 ? ['warn', 'Class was moderate. Keep the main lift and cut accessory sets by about a third.']
+        /* Class rating sets the tier: 0-4 as planned, 5-6 moderate, 7-8 hard, 9-10 recovery.
+           Short sleep, or low WHOOP Recovery with soreness 4-5, drops one tier (never two). Pain means recovery. */
+        var tier = rpe >= 9 ? 3 : rpe >= 7 ? 2 : rpe >= 5 ? 1 : 0;
+        var whoopLow = rd && typeof rd.whoop_recovery_pct === 'number' && rd.whoop_recovery_pct < 34 && rd.soreness_1to5 >= 4;
+        if (shortSleep || whoopLow) tier = Math.min(3, tier + 1);
+        if (pain) tier = 3;
+        var ran = sc.type === 'conditioning' || sc.type === 'field';
+        out.push(tier === 3 ? ['stop', 'Recovery session tonight: 20-30 minutes of mobility, light rope, core and grip. No heavy lifting. The planned session moves to the next day without class.']
+          : tier === 2 ? ['warn', 'Class was hard. Explosion lifts at technique weight, the main lift for 2-3 sets at the planned weight, and 2 sets on accessories. Your coach will swap anything that repeats what class trained.']
+          : tier === 1 ? ['warn', 'Class was moderate. Main lifts as planned; drop one set from each accessory.' + (ran ? ' Skip the finisher.' : '')]
           : ['ok', 'Class was light. Run the full session as planned.']);
       }
     }
