@@ -4,7 +4,7 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
-  var VERSION = '14'; // keep in step with version.txt and the ?v= numbers in index.html
+  var VERSION = '15'; // keep in step with version.txt and the ?v= numbers in index.html
   var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks', snooze: 'tt_snooze', vapid: 'tt_vapid', pushSaved: 'tt_push_saved', banner: 'tt_alert_banner' };
 
   var S = {
@@ -710,7 +710,7 @@
     } else if (!env.ok) {
       body = '<p class="small">This browser cannot show alerts.</p>';
     } else if (env.perm === 'denied') {
-      body = '<p class="note warn">Alerts are blocked on this phone. Turn them on in Settings, Notifications, Training.</p>';
+      body = '<p class="note warn">Alerts are blocked on this device. On iPhone, turn them on in Settings, Notifications, Training.</p>';
     } else {
       body = '<p class="small">Get a reminder when the morning check-in or the football class entry is still missing.</p>' +
         '<button class="btn primary block" style="margin-top:10px" type="button" data-act="pushOn"' + (PUSH.checked ? '' : ' disabled') + '>Turn on alerts</button>';
