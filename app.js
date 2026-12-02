@@ -4,8 +4,8 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
-  var VERSION = '11'; // keep in step with version.txt and the ?v= numbers in index.html
-  var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks' };
+  var VERSION = '12'; // keep in step with version.txt and the ?v= numbers in index.html
+  var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks', snooze: 'tt_snooze', vapid: 'tt_vapid', pushSaved: 'tt_push_saved', banner: 'tt_alert_banner' };
 
   var S = {
     token: store(LS.token), role: store(LS.role), tab: 'today', date: null, week: null,
@@ -173,7 +173,7 @@
         if (cached) { S.week = cached; S.date = date || S.date || localToday(); S.queue.forEach(applyLocal); toast('Offline. Showing the last saved copy of this week.'); }
         else toast('No connection, and this week is not saved on this device yet.');
       } else fail(e);
-    }).then(function () { S.busy = false; render(); flush(); });
+    }).then(function () { S.busy = false; render(); flush(); prefetchKey(); resavePush(); maybePrompt(); });
   }
 
   /* ---------- sign in and out ---------- */
@@ -397,13 +397,14 @@
 
   function viewToday() {
     var d = S.date, info = dayInfo(d), list = sessionsFor(d);
-    var h = strip() + advice(d);
+    var h = strip() + advice(d) + alertBanner();
+    var w = whoopFor(d); if (w) h += '<div class="card slim">' + whoopLine(w) + '</div>';
     if (!list.length) {
       h += '<section><div class="card"><h3>No session planned</h3><p class="muted" style="margin-top:4px">' +
         (d > S.week.today ? 'Nothing is posted for this day yet.' : 'Rest day, or the plan is not posted yet.') + '</p></div></section>';
     }
     list.forEach(function (s) {
-      h += '<section><div class="spread" style="margin-bottom:10px"><h2 style="margin:0">' + esc(s.name) + '</h2><span class="muted small">' + s.rows.length + ' exercises</span></div>' +
+      h += '<section><div class="spread" style="margin-bottom:10px"><h2 style="margin:0">' + esc(s.name) + '</h2><span class="muted small">' + s.rows.length + (s.rows.length === 1 ? ' exercise' : ' exercises') + '</span></div>' +
         groupRows(s.rows).map(groupHtml).join('') + wrapUp(d, s.name) + '</section>';
     });
     h += meals(d);
@@ -438,43 +439,100 @@
       return '<label><input type="radio" name="' + name + '" value="' + v + '"' + (String(cur) === String(v) ? ' checked' : '') + (req ? ' required' : '') + '><span>' + lab + '</span></label>';
     }).join('') + '</div>';
   }
+  var FIVE = [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']];
+  function val(x) { return x === null || x === undefined ? '' : x; }
+  function whoopFor(d) { return rowFor(S.week.whoop, d); }
+  function whoopLine(w) {
+    if (!w) return '';
+    var bits = [];
+    if (w.sleep_h !== null && w.sleep_h !== undefined) bits.push(w.sleep_h + ' h sleep');
+    if (w.recovery_pct !== null && w.recovery_pct !== undefined) bits.push(w.recovery_pct + '% recovery');
+    if (w.hrv_ms !== null && w.hrv_ms !== undefined) bits.push('HRV ' + w.hrv_ms);
+    return bits.length ? '<p class="whoop"><strong>WHOOP:</strong> ' + esc(bits.join(', ')) + '</p>' : '';
+  }
+  function breakfastNow(d) { return (S.week.meals.filter(function (m) { return m.date === d && m.slot === 'breakfast'; })[0] || {}).status || ''; }
+  /* The morning form. In the pop-up it drops the optional WHOOP and note fields. */
+  function readinessForm(d, popup) {
+    var r = rowFor(S.week.readiness, d) || {}, w = whoopFor(d);
+    var bed = r.bedtime || (w && w.sleep_start) || '', wake = r.wake_time || (w && w.sleep_end) || '';
+    var bf = breakfastNow(d);
+    var h = '<form class="' + (popup ? 'pop' : 'card') + '" data-form="readiness" data-date="' + d + '">' +
+      (popup ? '<h2 id="dlgTitle" tabindex="-1" autofocus>Morning check-in</h2><p class="muted pop-sub">Takes 30 seconds.</p>' : '') +
+      (!popup && r.sleep_h ? '<p class="note ' + (r.sleep_h < 6 ? 'stop' : r.sleep_h < (S.week.settings.sleep_target_h || 8) ? 'warn' : 'ok') + '">Saved: ' + esc(r.sleep_h) + ' hours of sleep.</p>' : '') +
+      whoopLine(w) + (w && !r.bedtime && w.sleep_start ? '<p class="muted small">Sleep times are from WHOOP. Change them if they are wrong.</p>' : '') +
+      '<div class="grid2 field"><div><label for="bed">Lights out</label><input id="bed" name="bedtime" type="time" required value="' + esc(bed) + '"></div>' +
+      '<div><label for="wake">Woke up</label><input id="wake" name="wake_time" type="time" required value="' + esc(wake) + '"></div></div>' +
+      '<fieldset><legend>Soreness (1 none, 5 very sore)</legend>' + seg('soreness_1to5', FIVE, r.soreness_1to5, true) + '</fieldset>' +
+      '<fieldset><legend>Energy (1 flat, 5 great)</legend>' + seg('energy_1to5', FIVE, r.energy_1to5, true) + '</fieldset>' +
+      '<fieldset><legend>Any pain today?</legend>' + seg('pain', [['no', 'No'], ['yes', 'Yes']], r.pain, true) + '</fieldset>' +
+      '<div class="field"><label for="area">Where is the pain? (only if yes)</label><select id="area" name="pain_area"><option value="">Choose</option>' +
+      [['back', 'Back'], ['foot-ankle', 'Foot or ankle'], ['toe', 'Toe'], ['knee', 'Knee'], ['shoulder', 'Shoulder'], ['hamstring', 'Hamstring'], ['other', 'Other']].map(function (o) { return '<option value="' + o[0] + '"' + (r.pain_area === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      '<fieldset><legend>Ate breakfast?</legend>' + seg('breakfast', [['ate', 'Yes'], ['missed', 'No']], bf === 'light' ? 'ate' : bf, false) + '</fieldset>';
+    if (!popup) {
+      h += '<details style="margin-top:12px"><summary class="btn quiet" style="display:inline-flex;align-items:center">WHOOP numbers (optional)</summary><div class="grid3 field">' +
+        '<div><label for="ws">Sleep h</label><input id="ws" name="whoop_sleep_h" type="number" inputmode="decimal" step="0.01" min="0" max="16" value="' + esc(val(r.whoop_sleep_h)) + '"></div>' +
+        '<div><label for="wr">Recovery %</label><input id="wr" name="whoop_recovery_pct" type="number" inputmode="numeric" min="0" max="100" value="' + esc(val(r.whoop_recovery_pct)) + '"></div>' +
+        '<div><label for="wh">HRV ms</label><input id="wh" name="whoop_hrv_ms" type="number" inputmode="numeric" min="1" max="300" value="' + esc(val(r.whoop_hrv_ms)) + '"></div></div></details>' +
+        '<div class="field"><label for="rn">Note (optional)</label><input id="rn" name="notes" maxlength="300" value="' + esc(r.notes || '') + '"></div>' +
+        '<button class="btn primary block" style="margin-top:14px" type="submit">' + (r.bedtime ? 'Update check-in' : 'Save check-in') + '</button>';
+    } else {
+      h += '<div class="row end pop-btns"><button class="btn" type="button" data-act="later" data-kind="morning">Later</button><button class="btn primary" type="submit">Save check-in</button></div>';
+    }
+    return h + '</form>';
+  }
+  function schoolForm(d, popup) {
+    var c = rowFor(S.week.school, d) || {};
+    var heavy = String(c.heavy_lifts || '').split(',');
+    return '<form class="' + (popup ? 'pop' : 'card') + '" data-form="school" data-date="' + d + '">' +
+      (popup ? '<h2 id="dlgTitle" tabindex="-1" autofocus>Football class</h2><p class="muted pop-sub">Rate the whole class. 0 is rest, 10 is the hardest you could go.</p>' : '') +
+      (!popup && c.rpe_0to10 !== undefined && c.rpe_0to10 !== null ? '<p class="note ok">Saved: effort ' + esc(c.rpe_0to10) + ', ' + esc(c.duration_min) + ' min.</p>' : '') +
+      '<fieldset><legend>What kind of day?</legend>' + seg('type', [['upper', 'Upper'], ['lower', 'Lower'], ['full', 'Full'], ['field', 'Field'], ['conditioning', 'Cond.']], c.type, true) + '</fieldset>' +
+      '<fieldset><legend>Heavy lifts in class</legend><div class="seg">' + [['none', 'None'], ['bench', 'Bench'], ['squat', 'Squat'], ['hinge', 'Hinge'], ['clean', 'Clean']].map(function (o) {
+        return '<label><input type="checkbox" name="heavy_lifts" value="' + o[0] + '"' + (heavy.indexOf(o[0]) >= 0 ? ' checked' : '') + '><span>' + o[1] + '</span></label>';
+      }).join('') + '</div></fieldset>' +
+      (popup ? '' : '<div class="field"><label for="ml">Main lifts (optional)</label><input id="ml" name="main_lifts" maxlength="120" value="' + esc(c.main_lifts || '') + '"></div>') +
+      '<div class="grid2 field"><div><label for="cd">Minutes</label><input id="cd" name="duration_min" type="number" inputmode="numeric" min="1" max="240" required value="' + esc(c.duration_min || '') + '"></div>' +
+      '<div><label for="cr">Effort 0-10</label><input id="cr" name="rpe_0to10" type="number" inputmode="decimal" step="0.5" min="0" max="10" required value="' + esc(val(c.rpe_0to10)) + '"></div></div>' +
+      (popup ? '<div class="row end pop-btns"><button class="btn" type="button" data-act="later" data-kind="class">Later</button><button class="btn primary" type="submit">Save class</button></div>'
+        : '<div class="field"><label for="cn">Note (optional)</label><input id="cn" name="notes" maxlength="300" value="' + esc(c.notes || '') + '"></div>' +
+          '<button class="btn primary block" style="margin-top:14px" type="submit">' + (c.type ? 'Update class' : 'Save class') + '</button>') +
+      '</form>';
+  }
   function viewCheckin() {
-    var d = S.date, r = rowFor(S.week.readiness, d) || {}, c = rowFor(S.week.school, d) || {};
+    var d = S.date;
     setTop('Check-in', longDate(d));
     if (!isCoach() && d > S.week.today) {
       return '<div class="card"><h3>Check-in opens on the day</h3><p class="muted" style="margin-top:4px">' + esc(longDate(d)) + ' has not happened yet.</p>' +
         '<button class="btn block" style="margin-top:12px" type="button" data-act="pick" data-date="' + S.week.today + '">Go to today</button></div>';
     }
-    var five = [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']];
-    var heavy = String(c.heavy_lifts || '').split(',');
-    var h = '<section><h2>Morning</h2><form class="card" data-form="readiness">' +
-      (r.sleep_h ? '<p class="note ' + (r.sleep_h < 6 ? 'stop' : r.sleep_h < (S.week.settings.sleep_target_h || 8) ? 'warn' : 'ok') + '">Saved: ' + esc(r.sleep_h) + ' hours of sleep.</p>' : '') +
-      '<div class="grid2 field"><div><label for="bed">Lights out</label><input id="bed" name="bedtime" type="time" required value="' + esc(r.bedtime || '') + '"></div>' +
-      '<div><label for="wake">Woke up</label><input id="wake" name="wake_time" type="time" required value="' + esc(r.wake_time || '') + '"></div></div>' +
-      '<fieldset><legend>Soreness (1 none, 5 very sore)</legend>' + seg('soreness_1to5', five, r.soreness_1to5, true) + '</fieldset>' +
-      '<fieldset><legend>Energy (1 flat, 5 great)</legend>' + seg('energy_1to5', five, r.energy_1to5, true) + '</fieldset>' +
-      '<fieldset><legend>Any pain today?</legend>' + seg('pain', [['no', 'No'], ['yes', 'Yes']], r.pain, true) + '</fieldset>' +
-      '<div class="field"><label for="area">Where is the pain? (only if yes)</label><select id="area" name="pain_area"><option value="">Choose</option>' +
-      [['back', 'Back'], ['foot-ankle', 'Foot or ankle'], ['toe', 'Toe'], ['knee', 'Knee'], ['shoulder', 'Shoulder'], ['hamstring', 'Hamstring'], ['other', 'Other']].map(function (o) { return '<option value="' + o[0] + '"' + (r.pain_area === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
-      '<details style="margin-top:12px"><summary class="btn quiet" style="display:inline-flex;align-items:center">WHOOP numbers (optional)</summary><div class="grid3 field">' +
-      '<div><label for="ws">Sleep h</label><input id="ws" name="whoop_sleep_h" type="number" inputmode="decimal" step="0.01" min="0" max="16" value="' + esc(r.whoop_sleep_h === null || r.whoop_sleep_h === undefined ? '' : r.whoop_sleep_h) + '"></div>' +
-      '<div><label for="wr">Recovery %</label><input id="wr" name="whoop_recovery_pct" type="number" inputmode="numeric" min="0" max="100" value="' + esc(r.whoop_recovery_pct === null || r.whoop_recovery_pct === undefined ? '' : r.whoop_recovery_pct) + '"></div>' +
-      '<div><label for="wh">HRV ms</label><input id="wh" name="whoop_hrv_ms" type="number" inputmode="numeric" min="1" max="300" value="' + esc(r.whoop_hrv_ms === null || r.whoop_hrv_ms === undefined ? '' : r.whoop_hrv_ms) + '"></div></div></details>' +
-      '<div class="field"><label for="rn">Note (optional)</label><input id="rn" name="notes" maxlength="300" value="' + esc(r.notes || '') + '"></div>' +
-      '<button class="btn primary block" style="margin-top:14px" type="submit">' + (r.bedtime ? 'Update check-in' : 'Save check-in') + '</button></form></section>';
-    h += '<section><h2>Football class</h2>' + (isADay(d) ? '' : '<p class="muted small" style="margin-bottom:8px">Not an A day. Fill this in only if class met.</p>') +
-      '<form class="card" data-form="school">' + (c.rpe_0to10 !== undefined && c.rpe_0to10 !== null ? '<p class="note ok">Saved: effort ' + esc(c.rpe_0to10) + ', ' + esc(c.duration_min) + ' min.</p>' : '') +
-      '<fieldset><legend>What kind of day?</legend>' + seg('type', [['upper', 'Upper'], ['lower', 'Lower'], ['full', 'Full'], ['field', 'Field'], ['conditioning', 'Cond.']], c.type, true) + '</fieldset>' +
-      '<fieldset><legend>Heavy lifts in class</legend><div class="seg">' + [['none', 'None'], ['bench', 'Bench'], ['squat', 'Squat'], ['hinge', 'Hinge'], ['clean', 'Clean']].map(function (o) {
-        return '<label><input type="checkbox" name="heavy_lifts" value="' + o[0] + '"' + (heavy.indexOf(o[0]) >= 0 ? ' checked' : '') + '><span>' + o[1] + '</span></label>';
-      }).join('') + '</div></fieldset>' +
-      '<div class="field"><label for="ml">Main lifts (optional)</label><input id="ml" name="main_lifts" maxlength="120" value="' + esc(c.main_lifts || '') + '"></div>' +
-      '<div class="grid2 field"><div><label for="cd">Minutes</label><input id="cd" name="duration_min" type="number" inputmode="numeric" min="1" max="240" required value="' + esc(c.duration_min || '') + '"></div>' +
-      '<div><label for="cr">Effort 0-10</label><input id="cr" name="rpe_0to10" type="number" inputmode="decimal" step="0.5" min="0" max="10" required value="' + esc(c.rpe_0to10 === null || c.rpe_0to10 === undefined ? '' : c.rpe_0to10) + '"></div></div>' +
-      '<div class="field"><label for="cn">Note (optional)</label><input id="cn" name="notes" maxlength="300" value="' + esc(c.notes || '') + '"></div>' +
-      '<button class="btn primary block" style="margin-top:14px" type="submit">' + (c.type ? 'Update class' : 'Save class') + '</button></form>' +
-      '<p class="muted small" style="margin-top:8px">Rate the whole class about 30 minutes after it ends. 0 is rest, 10 is the hardest you could go.</p></section>';
-    return h;
+    return '<section><h2>Morning</h2>' + readinessForm(d, false) + '</section>' +
+      '<section><h2>Football class</h2>' + (isADay(d) ? '' : '<p class="muted small" style="margin-bottom:8px">Not an A day. Fill this in only if class met.</p>') +
+      schoolForm(d, false) + '<p class="muted small" style="margin-top:8px">Rate the whole class about 30 minutes after it ends. 0 is rest, 10 is the hardest you could go.</p></section>';
+  }
+
+  /* ---------- pop-ups: the form that is due opens by itself ---------- */
+  function snoozed(kind) { var z = readJson(LS.snooze, {}); return z[kind] && Date.now() < z[kind]; }
+  function snooze(kind) { var z = readJson(LS.snooze, {}); z[kind] = Date.now() + 60 * 60000; store(LS.snooze, JSON.stringify(z)); }
+  function duePrompt() {
+    if (!S.token || !S.week || isCoach()) return null;
+    var t = S.week.today;
+    if (t !== localToday() || t < S.week.week.start || t > S.week.week.end) return null;
+    var force = S.forceOpen;
+    if (!rowFor(S.week.readiness, t) && (force || !snoozed('morning'))) return 'morning';
+    if (isADay(t) && !rowFor(S.week.school, t) && (force === 'class' || (new Date().getHours() >= 9 && !snoozed('class')))) return 'class';
+    return null;
+  }
+  function maybePrompt() {
+    if ($dlg.open || S.busy || typing()) return;
+    var k = duePrompt();
+    S.forceOpen = null; try { sessionStorage.removeItem('tt_open'); } catch (e) { /* ignore */ }
+    if (!k) return;
+    // Prefix ids so labels in the pop-up never point at the same fields on the Check-in page.
+    $dlg.innerHTML = (k === 'morning' ? readinessForm(S.week.today, true) : schoolForm(S.week.today, true)).replace(/ (id|for)="(?!dlgTitle)/g, ' $1="p-');
+    $dlg.classList.add('tall');
+    $dlg.onclick = null;
+    $dlg.oncancel = function () { snooze(k); };
+    $dlg.showModal();
   }
 
   /* ---------- progress ---------- */
@@ -565,10 +623,134 @@
           (sec.signInsPaused ? '<p class="note stop" style="margin-top:8px">Sign-ins are paused after too many wrong PINs.</p>' : sec.lockedUntil ? '<p class="note warn" style="margin-top:8px">Sign-ins are locked for a few minutes.</p>' : '') +
           '<button class="btn block" style="margin-top:10px" type="button" data-act="unlock">Unlock sign-ins</button>' : '<p class="muted small">Not available offline.</p>') + '</div></section>';
     }
+    h += alertsSection() + whoopSection();
     h += '<section><h2>This device</h2><div class="card"><p class="small">' + (S.queue.length ? S.queue.length + ' entries are waiting to send. They stay on this device until they go through.' : 'Everything on this device has been sent.') + '</p>' +
       '<button class="btn block danger" style="margin-top:12px" type="button" data-act="signout">Sign out</button></div>' +
       '<p class="muted small" style="margin-top:10px">Private to one family. Anyone with a PIN can see the plan and logs. Pain is recorded only as yes or no and a body area.</p></section>';
     return h;
+  }
+
+  /* ---------- phone alerts ---------- */
+  var PUSH = { reg: null, sub: null, checked: false };
+  function pushEnv() {
+    var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var standalone = window.navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    var ok = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    return { ios: ios, standalone: standalone, ok: ok, perm: ok ? Notification.permission : 'unsupported' };
+  }
+  function deviceName() { var u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : 'Computer'; }
+  function b64uBytes(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+    var bin = atob(s), out = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out;
+  }
+  function hasPushFeature() { return !!(S.week && S.week.features && S.week.features.push); }
+  function prefetchKey() {
+    if (store(LS.vapid) || !hasPushFeature() || prefetchKey.busy) return;
+    prefetchKey.busy = true;
+    api('pushKey').then(function (d) { store(LS.vapid, d.publicKey); }).catch(function () { /* try again later */ }).then(function () { prefetchKey.busy = false; });
+  }
+  function startPush() {
+    if (!('serviceWorker' in navigator)) { PUSH.checked = true; return; }
+    navigator.serviceWorker.register('sw.js', { scope: './', updateViaCache: 'none' }).then(function (reg) {
+      PUSH.reg = reg;
+      return reg.pushManager ? reg.pushManager.getSubscription() : null;
+    }).then(function (sub) {
+      PUSH.sub = sub || null; PUSH.checked = true;
+      resavePush();
+      if (S.week && !typing()) render();
+    }).catch(function () { PUSH.checked = true; });
+    navigator.serviceWorker.addEventListener('message', function (ev) {
+      var o = ev.data && ev.data.open;
+      if (o === 'checkin' || o === 'class') { S.forceOpen = o; S.tab = 'today'; if (S.token) loadWeek(null, true); }
+    });
+  }
+  /* Phones can change their push address; re-send it once a day so reminders keep arriving. */
+  function resavePush() {
+    if (!PUSH.sub || !S.token || !hasPushFeature() || store(LS.pushSaved) === localToday()) return;
+    api('savePush', { subscription: PUSH.sub.toJSON(), device: deviceName() }).then(function () { store(LS.pushSaved, localToday()); }).catch(function () { /* next time */ });
+  }
+  function pushOn() {
+    var key = store(LS.vapid);
+    if (!key || !PUSH.reg) { prefetchKey(); toast('One moment, then tap again.'); return; }
+    PUSH.reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(key) }).then(function (sub) {
+      PUSH.sub = sub;
+      return api('savePush', { subscription: sub.toJSON(), device: deviceName() });
+    }).then(function () {
+      store(LS.pushSaved, localToday()); store(LS.banner, 'done'); toast('Alerts are on for this phone.');
+    }).catch(function (e) {
+      toast(pushEnv().perm === 'denied' ? 'Alerts are blocked. Turn them on in Settings, Notifications, Training.' : (e && e.code ? e.message : 'Alerts could not be turned on. Try again.'));
+    }).then(render);
+  }
+  function pushOff() {
+    var sub = PUSH.sub; if (!sub) return;
+    var endpoint = sub.endpoint;
+    sub.unsubscribe().catch(function () {}).then(function () {
+      PUSH.sub = null; store(LS.pushSaved, null);
+      return api('removePush', { endpoint: endpoint });
+    }).then(function () { toast('Alerts are off for this phone.'); }).catch(fail).then(render);
+  }
+  function alertsSection() {
+    if (!hasPushFeature()) return '';
+    var env = pushEnv(), f = S.week.features.push, body;
+    prefetchKey();
+    if (PUSH.sub) {
+      body = '<p class="note ok">Alerts are on for this phone.</p>' +
+        '<div class="row" style="margin-top:10px"><button class="btn" type="button" data-act="pushTest">Send a test alert</button><button class="btn quiet danger" type="button" data-act="pushOff">Turn off</button></div>';
+    } else if (env.ios && !env.standalone) {
+      body = '<p class="small">On iPhone, alerts work only from the home-screen app:</p><ol class="steps small"><li>In Safari, tap the Share button.</li><li>Tap Add to Home Screen, then Add.</li>' +
+        '<li>Open Training from the home screen and sign in.</li><li>Come back here and tap Turn on alerts.</li></ol>';
+    } else if (!env.ok) {
+      body = '<p class="small">This browser cannot show alerts.</p>';
+    } else if (env.perm === 'denied') {
+      body = '<p class="note warn">Alerts are blocked on this phone. Turn them on in Settings, Notifications, Training.</p>';
+    } else {
+      body = '<p class="small">Get a reminder when the morning check-in or the football class entry is still missing.</p>' +
+        '<button class="btn primary block" style="margin-top:10px" type="button" data-act="pushOn"' + (PUSH.checked ? '' : ' disabled') + '>Turn on alerts</button>';
+    }
+    var who = isCoach() ? '<p class="muted small" style="margin-top:10px">Reminders go only to phones signed in with Ike\'s PIN. Phones with alerts on: ' + esc(f.athleteDevices || 0) + ' with Ike\'s PIN, ' + esc((f.devices || 0) - (f.athleteDevices || 0)) + ' with yours.</p>'
+      : '<p class="muted small" style="margin-top:10px">Morning reminder around 7 on school days and 9 on other days. On A days, a class reminder around 10, and again after 3 if it is still missing.</p>';
+    return '<section><h2>Phone alerts</h2><div class="card">' + body + who + '</div></section>';
+  }
+  function alertBanner() {
+    if (isCoach() || !hasPushFeature() || PUSH.sub || !PUSH.checked || store(LS.banner)) return '';
+    var env = pushEnv();
+    if (env.ios && !env.standalone) {
+      return '<div class="card slim banner"><p class="small">Want reminders on this phone? Add the tracker to your home screen. Steps are under More.</p>' +
+        '<div class="row end"><button class="btn quiet" type="button" data-act="bannerOff">Not now</button><button class="btn" type="button" data-tab="more">Show me</button></div></div>';
+    }
+    if (env.ok && env.perm === 'default') {
+      return '<div class="card slim banner"><p class="small">Get a reminder when a check-in is due.</p>' +
+        '<div class="row end"><button class="btn quiet" type="button" data-act="bannerOff">Not now</button><button class="btn primary" type="button" data-act="pushOn">Turn on alerts</button></div></div>';
+    }
+    return '';
+  }
+
+  /* ---------- WHOOP ---------- */
+  function whoopSection() {
+    var wz = S.week && S.week.features && S.week.features.whoop;
+    if (!wz || S.role === 'family') return '';
+    var body;
+    if (wz.state === 'no_keys') {
+      body = isCoach() ? '<p class="small">Not set up yet. When the band arrives, open the Sheet and choose Ike Tracker, then WHOOP setup.</p>'
+        : '<p class="small">Not set up yet. Your coach turns this on when the band arrives.</p>';
+    } else if (wz.state === 'connected') {
+      body = '<p class="note ok">Connected. Sleep and recovery fill in each morning.</p>' +
+        (wz.lastPull ? '<p class="muted small" style="margin-top:6px">Last update: ' + esc(String(wz.lastPull).slice(0, 16).replace('T', ' at ')) + '</p>' : '') +
+        (isCoach() && wz.error && wz.error !== 'RECONNECT' ? '<p class="note warn" style="margin-top:6px">' + esc(wz.error) + '</p>' : '') +
+        '<div class="row" style="margin-top:10px"><button class="btn" type="button" data-act="whoopSync">Update now</button>' +
+        (isCoach() ? '<button class="btn quiet danger" type="button" data-act="whoopOff">Disconnect</button>' : '') + '</div>';
+    } else {
+      var fresh = S.whoopLink && Date.now() - S.whoopLink.at < 10 * 60000;
+      if (!fresh && !S.whoopLinkBusy) {
+        S.whoopLinkBusy = true;
+        api('whoopLink').then(function (d) { S.whoopLink = { url: d.url, at: Date.now() }; }).catch(function () { S.whoopLink = null; })
+          .then(function () { S.whoopLinkBusy = false; if (S.tab === 'more' && !typing()) render(); });
+      }
+      body = (wz.state === 'reconnect' ? '<p class="note warn">WHOOP stopped sharing. Connect it again.</p>' : '<p class="small">Sign in to WHOOP once to share sleep and recovery with the tracker. Use the WHOOP account the band is on.</p>') +
+        (fresh ? '<a class="btn primary block" style="margin-top:10px" href="' + esc(S.whoopLink.url) + '" target="_blank" rel="noopener">Connect WHOOP</a>'
+          : '<button class="btn primary block" style="margin-top:10px" type="button" disabled>Connect WHOOP</button>');
+    }
+    return '<section><h2>WHOOP</h2><div class="card">' + body + '</div></section>';
   }
 
   /* ---------- render ---------- */
@@ -617,6 +799,13 @@
     $dlg.showModal();
   }
 
+  /* After a pop-up is saved, the next form that is due (if any) opens. */
+  function closePop(f) {
+    if (!f.classList.contains('pop')) return;
+    $dlg.close(); $dlg.classList.remove('tall');
+    setTimeout(maybePrompt, 400);
+  }
+
   /* ---------- events ---------- */
   document.addEventListener('click', function (ev) {
     var t = ev.target.closest('[data-tab],[data-act]'); if (!t) return;
@@ -632,6 +821,17 @@
     else if (a === 'reload') loadWeek(S.date);
     else if (a === 'flush') { S.offline = false; flush(); toast('Sending now.'); }
     else if (a === 'closeDlg') $dlg.close();
+    else if (a === 'later') { snooze(t.dataset.kind); $dlg.close(); }
+    else if (a === 'pushOn') pushOn();
+    else if (a === 'pushOff') pushOff();
+    else if (a === 'pushTest') { if (PUSH.sub) api('testPush', { endpoint: PUSH.sub.endpoint }).then(function () { toast('Test alert sent. It should arrive in a few seconds.'); }).catch(fail); }
+    else if (a === 'bannerOff') { store(LS.banner, 'hidden'); render(); }
+    else if (a === 'whoopSync') { toast('Checking WHOOP.'); api('whoopSync').then(function (d) { toast(d.days ? 'WHOOP updated.' : 'No new WHOOP data yet.'); return loadWeek(S.date, true); }).catch(fail); }
+    else if (a === 'whoopOff') {
+      confirmBox('Disconnect WHOOP?', 'New WHOOP data will stop. Data already saved stays.', 'Disconnect').then(function (ok) {
+        if (ok) api('whoopDisconnect').then(function () { toast('WHOOP disconnected.'); return loadWeek(S.date, true); }).catch(fail);
+      });
+    }
     else if (a === 'meal') {
       var on = t.getAttribute('aria-pressed') === 'true';
       send({ action: 'logMeal', date: S.date, slot: t.dataset.slot, status: on ? null : t.dataset.status });
@@ -689,16 +889,28 @@
       send({ action: 'logSession', date: S.date, session: f.dataset.session, duration_min: num(g('duration_min')), rpe_0to10: num(g('rpe_0to10')) });
       toast('Session saved.');
     } else if (kind === 'readiness') {
-      if (g('pain') === 'yes' && !g('pain_area')) { toast('Choose where the pain is.'); f.querySelector('#area').focus(); return; }
-      var op = { action: 'logReadiness', date: S.date, bedtime: g('bedtime'), wake_time: g('wake_time'), soreness_1to5: num(g('soreness_1to5')), energy_1to5: num(g('energy_1to5')), pain: g('pain'), pain_area: g('pain') === 'yes' ? g('pain_area') : undefined, notes: g('notes') || '' };
+      if (g('pain') === 'yes' && !g('pain_area')) { toast('Choose where the pain is.'); f.querySelector('[name=pain_area]').focus(); return; }
+      var rd = f.dataset.date || S.date;
+      var op = { action: 'logReadiness', date: rd, bedtime: g('bedtime'), wake_time: g('wake_time'), soreness_1to5: num(g('soreness_1to5')), energy_1to5: num(g('energy_1to5')), pain: g('pain'), pain_area: g('pain') === 'yes' ? g('pain_area') : undefined, notes: g('notes') || '' };
+      if (f.classList.contains('pop')) op.notes = undefined; // the pop-up has no note box; keep any saved note
       ['whoop_sleep_h', 'whoop_recovery_pct', 'whoop_hrv_ms'].forEach(function (n) { var v = num(g(n)); if (v !== undefined) op[n] = v; });
-      send(op); toast('Check-in saved.');
+      var wr = whoopFor(rd);
+      if (wr) [['whoop_sleep_h', 'sleep_h'], ['whoop_recovery_pct', 'recovery_pct'], ['whoop_hrv_ms', 'hrv_ms']].forEach(function (p) {
+        if (op[p[0]] === undefined && wr[p[1]] !== null && wr[p[1]] !== undefined) op[p[0]] = wr[p[1]];
+      });
+      send(op);
+      var bfast = g('breakfast');
+      if (bfast && bfast !== (breakfastNow(rd) === 'light' ? 'ate' : breakfastNow(rd))) send({ action: 'logMeal', date: rd, slot: 'breakfast', status: bfast });
+      toast('Check-in saved.');
+      closePop(f);
     } else if (kind === 'school') {
       var heavy = fd.getAll('heavy_lifts');
       if (!heavy.length) { toast('Pick the heavy lifts, or None.'); return; }
       if (heavy.indexOf('none') >= 0 && heavy.length > 1) { toast('None cannot go with other lifts.'); return; }
-      send({ action: 'logSchool', date: S.date, type: g('type'), heavy_lifts: heavy.join(','), main_lifts: g('main_lifts') || '', duration_min: num(g('duration_min')), rpe_0to10: num(g('rpe_0to10')), notes: g('notes') || '' });
+      var pop = f.classList.contains('pop'), cday = f.dataset.date || S.date, prev = rowFor(S.week.school, cday) || {};
+      send({ action: 'logSchool', date: cday, type: g('type'), heavy_lifts: heavy.join(','), main_lifts: pop ? (prev.main_lifts || '') : (g('main_lifts') || ''), duration_min: num(g('duration_min')), rpe_0to10: num(g('rpe_0to10')), notes: pop ? (prev.notes || '') : (g('notes') || '') });
       toast('Class saved.');
+      closePop(f);
     } else if (kind === 'note') {
       send({ action: 'addNote', text: String(g('text')).trim() }); toast('Note saved.');
     } else if (kind === 'test') {
@@ -744,6 +956,15 @@
   window.addEventListener('focus', refresh);
 
   /* ---------- start ---------- */
+  (function () {
+    var m = /[?&]open=(checkin|class)\b/.exec(location.search);
+    try {
+      if (m) { sessionStorage.setItem('tt_open', m[1]); history.replaceState(null, '', location.pathname); }
+      S.forceOpen = sessionStorage.getItem('tt_open');
+    } catch (e) { S.forceOpen = m ? m[1] : null; }
+  })();
+  $dlg.addEventListener('close', function () { $dlg.classList.remove('tall'); });
+  startPush();
   checkVersion();
   if (S.token) {
     // Show the last saved copy of this week at once, then replace it with fresh data.
