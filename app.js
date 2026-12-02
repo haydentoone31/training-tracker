@@ -4,7 +4,7 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
-  var VERSION = '13'; // keep in step with version.txt and the ?v= numbers in index.html
+  var VERSION = '14'; // keep in step with version.txt and the ?v= numbers in index.html
   var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks', snooze: 'tt_snooze', vapid: 'tt_vapid', pushSaved: 'tt_push_saved', banner: 'tt_alert_banner' };
 
   var S = {
@@ -137,7 +137,9 @@
     else if (op.action === 'logSchool') upsertRow(w.school, ['date'], { date: op.date, type: op.type, heavy_lifts: op.heavy_lifts, main_lifts: op.main_lifts || null, duration_min: op.duration_min, rpe_0to10: op.rpe_0to10, notes: op.notes || null });
     else if (op.action === 'logReadiness') {
       var r = Object.assign({}, op); delete r.action; delete r.id; delete r.ts;
-      r.sleep_h = sleepHours(op.bedtime, op.wake_time);
+      var wl = whoopSleep(rowFor(w.whoop, op.date));
+      if (wl) { r.bedtime = wl.sleep_start; r.wake_time = wl.sleep_end; r.sleep_h = wl.sleep_h; }
+      else if (op.bedtime && op.wake_time) r.sleep_h = sleepHours(op.bedtime, op.wake_time);
       upsertRow(w.readiness, ['date'], r, true);
     } else if (op.action === 'logMeal') {
       if (op.status) upsertRow(w.meals, ['date', 'slot'], { date: op.date, slot: op.slot, status: op.status });
@@ -442,6 +444,8 @@
   var FIVE = [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']];
   function val(x) { return x === null || x === undefined ? '' : x; }
   function whoopFor(d) { return rowFor(S.week.whoop, d); }
+  function clock(t) { if (!t) return ''; var p = String(t).split(':'), h = +p[0]; return (h % 12 || 12) + ':' + p[1] + (h < 12 ? ' AM' : ' PM'); }
+  function whoopSleep(w) { return w && w.sleep_h !== null && w.sleep_h !== undefined && w.sleep_start && w.sleep_end ? w : null; }
   function whoopLine(w) {
     if (!w) return '';
     var bits = [];
@@ -454,14 +458,15 @@
   /* The morning form. In the pop-up it drops the optional WHOOP and note fields. */
   function readinessForm(d, popup) {
     var r = rowFor(S.week.readiness, d) || {}, w = whoopFor(d);
-    var bed = r.bedtime || (w && w.sleep_start) || '', wake = r.wake_time || (w && w.sleep_end) || '';
+    var ws = whoopSleep(w);
     var bf = breakfastNow(d);
     var h = '<form class="' + (popup ? 'pop' : 'card') + '" data-form="readiness" data-date="' + d + '">' +
       (popup ? '<h2 id="dlgTitle" tabindex="-1" autofocus>Morning check-in</h2><p class="muted pop-sub">Takes 30 seconds.</p>' : '') +
       (!popup && r.sleep_h ? '<p class="note ' + (r.sleep_h < 6 ? 'stop' : r.sleep_h < (S.week.settings.sleep_target_h || 8) ? 'warn' : 'ok') + '">Saved: ' + esc(r.sleep_h) + ' hours of sleep.</p>' : '') +
-      whoopLine(w) + (w && !r.bedtime && w.sleep_start ? '<p class="muted small">Sleep times are from WHOOP. Change them if they are wrong.</p>' : '') +
-      '<div class="grid2 field"><div><label for="bed">Lights out</label><input id="bed" name="bedtime" type="time" required value="' + esc(bed) + '"></div>' +
-      '<div><label for="wake">Woke up</label><input id="wake" name="wake_time" type="time" required value="' + esc(wake) + '"></div></div>' +
+      (ws ? '<div class="whoop-box"><p class="whoop"><strong>Sleep from WHOOP:</strong> ' + esc(ws.sleep_h) + ' h, ' + esc(clock(ws.sleep_start)) + ' to ' + esc(clock(ws.sleep_end)) + '</p>' +
+          (ws.recovery_pct !== null && ws.recovery_pct !== undefined ? '<p class="small">Recovery ' + esc(ws.recovery_pct) + '%' + (ws.hrv_ms ? ', HRV ' + esc(ws.hrv_ms) : '') + '</p>' : '') + '</div>'
+        : '<div class="grid2 field"><div><label for="bed">Lights out</label><input id="bed" name="bedtime" type="time" required value="' + esc(r.bedtime || '') + '"></div>' +
+          '<div><label for="wake">Woke up</label><input id="wake" name="wake_time" type="time" required value="' + esc(r.wake_time || '') + '"></div></div>') +
       '<fieldset><legend>Soreness (1 none, 5 very sore)</legend>' + seg('soreness_1to5', FIVE, r.soreness_1to5, true) + '</fieldset>' +
       '<fieldset><legend>Energy (1 flat, 5 great)</legend>' + seg('energy_1to5', FIVE, r.energy_1to5, true) + '</fieldset>' +
       '<fieldset><legend>Any pain today?</legend>' + seg('pain', [['no', 'No'], ['yes', 'Yes']], r.pain, true) + '</fieldset>' +
@@ -469,11 +474,7 @@
       [['back', 'Back'], ['foot-ankle', 'Foot or ankle'], ['toe', 'Toe'], ['knee', 'Knee'], ['shoulder', 'Shoulder'], ['hamstring', 'Hamstring'], ['other', 'Other']].map(function (o) { return '<option value="' + o[0] + '"' + (r.pain_area === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
       '<fieldset><legend>Ate breakfast?</legend>' + seg('breakfast', [['ate', 'Yes'], ['missed', 'No']], bf === 'light' ? 'ate' : bf, false) + '</fieldset>';
     if (!popup) {
-      h += '<details style="margin-top:12px"><summary class="btn quiet" style="display:inline-flex;align-items:center">WHOOP numbers (optional)</summary><div class="grid3 field">' +
-        '<div><label for="ws">Sleep h</label><input id="ws" name="whoop_sleep_h" type="number" inputmode="decimal" step="0.01" min="0" max="16" value="' + esc(val(r.whoop_sleep_h)) + '"></div>' +
-        '<div><label for="wr">Recovery %</label><input id="wr" name="whoop_recovery_pct" type="number" inputmode="numeric" min="0" max="100" value="' + esc(val(r.whoop_recovery_pct)) + '"></div>' +
-        '<div><label for="wh">HRV ms</label><input id="wh" name="whoop_hrv_ms" type="number" inputmode="numeric" min="1" max="300" value="' + esc(val(r.whoop_hrv_ms)) + '"></div></div></details>' +
-        '<div class="field"><label for="rn">Note (optional)</label><input id="rn" name="notes" maxlength="300" value="' + esc(r.notes || '') + '"></div>' +
+      h += '<div class="field"><label for="rn">Note (optional)</label><input id="rn" name="notes" maxlength="300" value="' + esc(r.notes || '') + '"></div>' +
         '<button class="btn primary block" style="margin-top:14px" type="submit">' + (r.bedtime ? 'Update check-in' : 'Save check-in') + '</button>';
     } else {
       h += '<div class="row end pop-btns"><button class="btn" type="button" data-act="later" data-kind="morning">Later</button><button class="btn primary" type="submit">Save check-in</button></div>';
@@ -527,6 +528,13 @@
     var k = duePrompt();
     S.forceOpen = null; try { sessionStorage.removeItem('tt_open'); } catch (e) { /* ignore */ }
     if (!k) return;
+    var wz = S.week.features && S.week.features.whoop;
+    if (k === 'morning' && wz && wz.state === 'connected' && !whoopSleep(whoopFor(S.week.today)) && !maybePrompt.synced) {
+      // Ask WHOOP for last night first, so the check-in uses its sleep instead of asking for times.
+      maybePrompt.synced = true; S.forceOpen = 'checkin';
+      api('whoopSync').catch(function () {}).then(function () { return loadWeek(null, true); });
+      return;
+    }
     // Prefix ids so labels in the pop-up never point at the same fields on the Check-in page.
     $dlg.innerHTML = (k === 'morning' ? readinessForm(S.week.today, true) : schoolForm(S.week.today, true)).replace(/ (id|for)="(?!dlgTitle)/g, ' $1="p-');
     $dlg.classList.add('tall');
@@ -891,13 +899,8 @@
     } else if (kind === 'readiness') {
       if (g('pain') === 'yes' && !g('pain_area')) { toast('Choose where the pain is.'); f.querySelector('[name=pain_area]').focus(); return; }
       var rd = f.dataset.date || S.date;
-      var op = { action: 'logReadiness', date: rd, bedtime: g('bedtime'), wake_time: g('wake_time'), soreness_1to5: num(g('soreness_1to5')), energy_1to5: num(g('energy_1to5')), pain: g('pain'), pain_area: g('pain') === 'yes' ? g('pain_area') : undefined, notes: g('notes') || '' };
+      var op = { action: 'logReadiness', date: rd, bedtime: g('bedtime') || undefined, wake_time: g('wake_time') || undefined, soreness_1to5: num(g('soreness_1to5')), energy_1to5: num(g('energy_1to5')), pain: g('pain'), pain_area: g('pain') === 'yes' ? g('pain_area') : undefined, notes: g('notes') || '' };
       if (f.classList.contains('pop')) op.notes = undefined; // the pop-up has no note box; keep any saved note
-      ['whoop_sleep_h', 'whoop_recovery_pct', 'whoop_hrv_ms'].forEach(function (n) { var v = num(g(n)); if (v !== undefined) op[n] = v; });
-      var wr = whoopFor(rd);
-      if (wr) [['whoop_sleep_h', 'sleep_h'], ['whoop_recovery_pct', 'recovery_pct'], ['whoop_hrv_ms', 'hrv_ms']].forEach(function (p) {
-        if (op[p[0]] === undefined && wr[p[1]] !== null && wr[p[1]] !== undefined) op[p[0]] = wr[p[1]];
-      });
       send(op);
       var bfast = g('breakfast');
       if (bfast && bfast !== (breakfastNow(rd) === 'light' ? 'ate' : breakfastNow(rd))) send({ action: 'logMeal', date: rd, slot: 'breakfast', status: bfast });

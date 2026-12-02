@@ -352,6 +352,12 @@ function whoopPull_() {
   return dates.length;
 }
 
+/** The Whoop row for one date, or null. */
+function whoopRowFor_(date) {
+  if (!SpreadsheetApp.getActive().getSheetByName('Whoop')) return null;
+  return strip_(readTable_('Whoop').rows.filter(function (r) { return r.date === date; }))[0] || null;
+}
+
 function whoopHasRecovery_(date) {
   var sh = SpreadsheetApp.getActive().getSheetByName('Whoop');
   if (!sh) return false;
