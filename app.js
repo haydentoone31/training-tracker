@@ -4,7 +4,7 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
-  var VERSION = '18'; // keep in step with version.txt and the ?v= numbers in index.html
+  var VERSION = '19'; // keep in step with version.txt and the ?v= numbers in index.html
   var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks', snooze: 'tt_snooze', vapid: 'tt_vapid', pushSaved: 'tt_push_saved', banner: 'tt_alert_banner' };
 
   var S = {
@@ -435,8 +435,38 @@
         '<span><strong>' + esc(sub) + '</strong><br><span class="muted small">' + (logged ? logged + (logged === 1 ? ' set logged' : ' sets logged') : (ss.length ? 'Nothing logged yet' : (dayNote(d.note) ? esc(dayNote(d.note)) : 'Rest'))) + '</span></span>' +
         (dayLabel(d.day) ? '<span class="tag' + (k ? ' a' : '') + '">' + esc(dayLabel(d.day)) + '</span>' : '<span></span>') + '</button>';
     }).join('');
-    return h;
+    return h + blockSection();
   }
+
+  /* The current block: each day's exercises with weeks 1-4, the shown week highlighted. "3 x 8 at 65%" reads as
+     3 sets of 8 reps at 65% of max; the Today screen carries the weight in pounds. */
+  function blockSection() {
+    var w = S.week, st = w.settings || {}, rows = w.block || [];
+    if (!st.block_name) return '';
+    var wk = 0;
+    if (st.block_start && /^\d{4}-\d{2}-\d{2}$/.test(st.block_start)) {
+      var n = Math.floor((utc(w.week.start) - utc(mondayOf(st.block_start))) / 864e5 / 7) + 1;
+      if (n >= 1 && n <= 4) wk = n;
+    }
+    var h = '<section class="blk"><h2>This block</h2><p class="muted">' + esc(st.block_name) +
+      (wk ? '. This is week ' + wk + ' of 4' + (wk === 4 ? ', the lighter week.' : '; week 4 is lighter.') : '.') + '</p>';
+    if (!rows.length) return h + '<p class="muted small">The block plan shows here once it is posted.</p></section>';
+    h += '<p class="muted small">"3 x 8 at 65%" means 3 sets of 8 reps at 65% of your max. Today\'s plan shows the weight.</p>';
+    var days = [], by = {};
+    rows.forEach(function (r) { if (!by[r.day]) { by[r.day] = []; days.push(r.day); } by[r.day].push(r); });
+    h += days.map(function (d) {
+      return '<details class="ex"><summary><strong>' + esc(d) + '</strong><span class="muted small">' + by[d].length + (by[d].length === 1 ? ' exercise' : ' exercises') + '</span></summary><div class="ex-body">' +
+        by[d].map(function (r) {
+          return '<div class="bx"><p><strong>' + esc(r.exercise) + '</strong>' + (r.slot ? ' <span class="muted small">' + esc(r.slot) + '</span>' : '') + '</p>' +
+            (r.notes ? '<p class="muted small">' + esc(r.notes) + '</p>' : '') +
+            '<div class="bx-w">' + [r.w1, r.w2, r.w3, r.w4].map(function (c, i) {
+              return '<span' + (wk === i + 1 ? ' class="now" aria-current="true"' : '') + '><b>Week ' + (i + 1) + '</b>' + esc(c || '') + '</span>';
+            }).join('') + '</div></div>';
+        }).join('') + '</div></details>';
+    }).join('');
+    return h + '</section>';
+  }
+  function mondayOf(d) { var x = utc(d), k = (x.getUTCDay() + 6) % 7; return addDays(d, -k); }
 
   /* ---------- check-in ---------- */
   function seg(name, opts, cur, req) {

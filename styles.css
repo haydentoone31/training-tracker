@@ -196,3 +196,14 @@ dialog::backdrop { background: rgba(6, 10, 24, .6); }
 .toast.show { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* This block */
+.blk { margin-top: 28px; }
+.blk > p { margin-bottom: 10px; }
+.bx { padding-top: 12px; }
+.bx + .bx { border-top: 1px solid var(--line); margin-top: 12px; }
+.bx-w { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+.bx-w span { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 6px 8px; font-size: 15px; line-height: 1.25; background: var(--bg); overflow-wrap: anywhere; }
+.bx-w b { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
+.bx-w span.now { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.bx-w span.now b { color: var(--text); }
