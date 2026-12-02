@@ -4,7 +4,7 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
-  var VERSION = '15'; // keep in step with version.txt and the ?v= numbers in index.html
+  var VERSION = '16'; // keep in step with version.txt and the ?v= numbers in index.html
   var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks', snooze: 'tt_snooze', vapid: 'tt_vapid', pushSaved: 'tt_push_saved', banner: 'tt_alert_banner' };
 
   var S = {
@@ -400,7 +400,7 @@
   function viewToday() {
     var d = S.date, info = dayInfo(d), list = sessionsFor(d);
     var h = strip() + advice(d) + alertBanner();
-    var w = whoopFor(d); if (w) h += '<div class="card slim">' + whoopLine(w) + '</div>';
+    var w = whoopFor(d), sl = strainLine(d); if (w || sl) h += '<div class="card slim">' + (w ? whoopLine(w) : '') + sl + '</div>';
     if (!list.length) {
       h += '<section><div class="card"><h3>No session planned</h3><p class="muted" style="margin-top:4px">' +
         (d > S.week.today ? 'Nothing is posted for this day yet.' : 'Rest day, or the plan is not posted yet.') + '</p></div></section>';
@@ -454,6 +454,20 @@
     if (w.hrv_ms !== null && w.hrv_ms !== undefined) bits.push('HRV ' + w.hrv_ms);
     return bits.length ? '<p class="whoop"><strong>WHOOP:</strong> ' + esc(bits.join(', ')) + '</p>' : '';
   }
+  function workoutsFor(d) { return (S.week.whoopWorkouts || []).filter(function (x) { return x.date === d; }).sort(function (a, b) { return a.start < b.start ? -1 : 1; }); }
+  function workoutText(x) {
+    var sport = String(x.sport || 'activity'); sport = sport.charAt(0).toUpperCase() + sport.slice(1);
+    return sport + ' ' + clock(x.start) + ', ' + x.minutes + ' min' + (x.strain !== null && x.strain !== undefined ? ', strain ' + x.strain : '') + (x.avg_hr ? ', avg HR ' + x.avg_hr : '');
+  }
+  /* WHOOP strain is heart-rate load. Lifting is undercounted, so it is labeled that way everywhere it shows. */
+  function strainLine(d) {
+    var w = whoopFor(d), ws = workoutsFor(d);
+    if ((!w || w.day_strain === null || w.day_strain === undefined) && !ws.length) return '';
+    return '<p class="small" style="margin-top:4px"><strong>Heart-rate strain:</strong> ' +
+      (w && w.day_strain !== null && w.day_strain !== undefined ? 'day ' + esc(w.day_strain) + (ws.length ? '. ' : '') : '') +
+      esc(ws.map(workoutText).join('. ')) + '</p><p class="muted small">From heart rate only, so lifting reads low.</p>';
+  }
+  function classWorkouts(d) { return workoutsFor(d).filter(function (x) { return x.start >= '06:30' && x.start <= '11:00'; }); }
   function breakfastNow(d) { return (S.week.meals.filter(function (m) { return m.date === d && m.slot === 'breakfast'; })[0] || {}).status || ''; }
   /* The morning form. In the pop-up it drops the optional WHOOP and note fields. */
   function readinessForm(d, popup) {
@@ -508,6 +522,7 @@
     }
     return '<section><h2>Morning</h2>' + readinessForm(d, false) + '</section>' +
       '<section><h2>Football class</h2>' + (isADay(d) ? '' : '<p class="muted small" style="margin-bottom:8px">Not an A day. Fill this in only if class met.</p>') +
+      (classWorkouts(d).length ? '<div class="card slim"><p class="small"><strong>WHOOP during class time:</strong> ' + esc(classWorkouts(d).map(workoutText).join('. ')) + '</p><p class="muted small">Heart rate only, so lifting reads low. Compare with the effort rating, do not replace it.</p></div>' : '') +
       schoolForm(d, false) + '<p class="muted small" style="margin-top:8px">Rate the whole class about 30 minutes after it ends. 0 is rest, 10 is the hardest you could go.</p></section>';
   }
 

@@ -8,7 +8,8 @@
  *
  * WHOOP uses WHOOP's official API (OAuth 2.0). The coach enters the WHOOP app keys from the Sheet menu; the athlete or a
  * parent signs in to WHOOP once from the site. The hourly trigger then copies last night's sleep, recovery,
- * HRV and resting heart rate into the Whoop tab. The athlete's own Readiness rows are never changed by this.
+ * HRV and resting heart rate, and each finished day's strain, into the Whoop tab, and scored workouts into the
+ * WhoopWorkouts tab. Strain is WHOOP's heart-rate load; it understates weight training. The athlete's own Readiness rows are never changed by this.
  */
 
 var SITE_URL = 'https://haydentoone31.github.io/training-tracker/';
@@ -20,7 +21,7 @@ var WHOOP = {
   auth: 'https://api.prod.whoop.com/oauth/oauth2/auth',
   token: 'https://api.prod.whoop.com/oauth/oauth2/token',
   api: 'https://api.prod.whoop.com/developer/v2',
-  scopes: 'read:recovery read:sleep offline'
+  scopes: 'read:recovery read:sleep read:cycles read:workout offline'
 };
 
 var MESSAGES = {
@@ -111,10 +112,11 @@ function whoopStatus_(detail) {
   return o;
 }
 
-function whoopRows_(from, to) {
-  var sh = SpreadsheetApp.getActive().getSheetByName('Whoop');
+function whoopRows_(from, to, tab) {
+  tab = tab || 'Whoop';
+  var sh = SpreadsheetApp.getActive().getSheetByName(tab);
   if (!sh) return [];
-  return strip_(readTable_('Whoop').rows.filter(function (r) { return r.date && r.date >= from && r.date <= to; }));
+  return strip_(readTable_(tab).rows.filter(function (r) { return r.date && r.date >= from && r.date <= to; }));
 }
 
 /* ------------------------------------------------------------------ */
@@ -342,10 +344,32 @@ function whoopPull_() {
     // Keep the longest main sleep that ended on each date.
     if (!rows[row.date] || (row.sleep_h || 0) > (rows[row.date].sleep_h || 0)) rows[row.date] = row;
   });
+  // Day strain: a WHOOP day runs from waking to the next waking. Only finished days are copied, under the date he woke.
+  (whoopGet_('/cycle?limit=10').records || []).forEach(function (cy) {
+    if (!cy.end || cy.score_state !== 'SCORED' || !cy.score || typeof cy.score.strain !== 'number') return;
+    var d = localParts_(cy.start, cy.timezone_offset).date;
+    if (!rows[d]) rows[d] = { date: d };
+    rows[d].day_strain = Math.round(cy.score.strain * 10) / 10;
+  });
+  var workouts = [];
+  (whoopGet_('/activity/workout?limit=25').records || []).forEach(function (wk) {
+    if (wk.score_state !== 'SCORED' || !wk.score || !wk.end) return;
+    var s = localParts_(wk.start, wk.timezone_offset), e = localParts_(wk.end, wk.timezone_offset);
+    workouts.push({
+      date: s.date, start: s.time, end: e.time,
+      sport: String(wk.sport_name || 'activity').replace(/[-_]/g, ' ').slice(0, 40),
+      minutes: Math.round((new Date(wk.end).getTime() - new Date(wk.start).getTime()) / 60000),
+      strain: typeof wk.score.strain === 'number' ? Math.round(wk.score.strain * 10) / 10 : null,
+      avg_hr: typeof wk.score.average_heart_rate === 'number' ? Math.round(wk.score.average_heart_rate) : null,
+      max_hr: typeof wk.score.max_heart_rate === 'number' ? Math.round(wk.score.max_heart_rate) : null
+    });
+  });
   var dates = Object.keys(rows).sort();
   withLock_(function () {
-    ensureWhoopTab_();
+    ensureTab_('Whoop');
     dates.forEach(function (d) { rows[d].pulled_at = nowLocal_(); upsert_('Whoop', ['date'], rows[d]); });
+    ensureTab_('WhoopWorkouts');
+    workouts.forEach(function (w) { w.pulled_at = nowLocal_(); upsert_('WhoopWorkouts', ['date', 'start'], w); });
   });
   props_().setProperty('whoop_last_pull', nowLocal_());
   props_().deleteProperty('whoop_error');
@@ -364,11 +388,12 @@ function whoopHasRecovery_(date) {
   return readTable_('Whoop').rows.some(function (r) { return r.date === date && r.recovery_pct !== null; });
 }
 
-function ensureWhoopTab_() {
+function ensureWhoopTab_() { ensureTab_('Whoop'); }
+function ensureTab_(name) {
   var ss = SpreadsheetApp.getActive();
-  if (ss.getSheetByName('Whoop')) return;
-  var sh = ss.insertSheet('Whoop');
-  var cols = TABS.Whoop;
+  if (ss.getSheetByName(name)) return;
+  var sh = ss.insertSheet(name);
+  var cols = TABS[name];
   sh.getRange(1, 1, 1, cols.length).setValues([cols.map(function (c) { return c[0]; })]);
   sh.setFrozenRows(1);
   sh.getRange(1, 1, 1, cols.length).setFontWeight('bold').setBackground('#14213D').setFontColor('#FFFFFF');
@@ -396,7 +421,7 @@ function menuWhoopKeys() {
   var redirect = ScriptApp.getService().getUrl();
   var a = ui.prompt('WHOOP setup, step 1 of 2',
     'In the WHOOP developer dashboard, create an app with these settings:\n\n' +
-    'Redirect URL: ' + redirect + '\nScopes: read:recovery, read:sleep, offline\n\n' +
+    'Redirect URL: ' + redirect + '\nScopes: read:recovery, read:sleep, read:cycles, read:workout, offline\n\n' +
     'Then paste the app\'s Client ID here.', ui.ButtonSet.OK_CANCEL);
   if (a.getSelectedButton() !== ui.Button.OK) return;
   var id = a.getResponseText().trim();
