@@ -202,6 +202,8 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .blk > p { margin-bottom: 10px; }
 .bx { padding-top: 12px; }
 .bx + .bx { border-top: 1px solid var(--line); margin-top: 12px; }
+.wx { margin-top: 8px; }
+.wx-d { color: var(--muted); font-weight: 600; }
 .bx-w { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
 .bx-w span { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 6px 8px; font-size: 15px; line-height: 1.25; background: var(--bg); overflow-wrap: anywhere; }
 .bx-w b { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }

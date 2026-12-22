@@ -4,7 +4,7 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
-  var VERSION = '20'; // keep in step with version.txt and the ?v= numbers in index.html
+  var VERSION = '21'; // keep in step with version.txt and the ?v= numbers in index.html
   var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks', snooze: 'tt_snooze', vapid: 'tt_vapid', pushSaved: 'tt_push_saved', banner: 'tt_alert_banner' };
 
   var S = {
@@ -435,7 +435,36 @@
         '<span><strong>' + esc(sub) + '</strong><br><span class="muted small">' + (logged ? logged + (logged === 1 ? ' set logged' : ' sets logged') : (ss.length ? 'Nothing logged yet' : (dayNote(d.note) ? esc(dayNote(d.note)) : 'Rest'))) + '</span></span>' +
         (dayLabel(d.day) ? '<span class="tag' + (k ? ' a' : '') + '">' + esc(dayLabel(d.day)) + '</span>' : '<span></span>') + '</button>';
     }).join('');
-    return h + blockSection();
+    return h + weekSessions() + blockSection();
+  }
+
+  /* Every session of the week, read from the same plan and log rows as the day view, so a change to a day shows here too. */
+  function planText(p) { return rx(p).replace(/<[^>]+>/g, ''); }
+  function doneText(p) {
+    var sets = Math.max(1, Number(p.sets) || 1);
+    var logs = S.week.log.filter(function (l) { return l.date === p.date && l.session === p.session && String(l.exercise).toLowerCase() === String(p.exercise).toLowerCase(); })
+      .sort(function (a, b) { return a.set_no - b.set_no; });
+    if (!logs.length) return '';
+    var lbs = logs.filter(function (l) { return l.weight_lb; }).map(function (l) { return l.weight_lb; });
+    return (logs.length >= sets ? 'Done' : logs.length + ' of ' + sets + ' sets logged') + (lbs.length ? ': ' + lbs.join(', ') + ' lb' : '');
+  }
+  function weekSessions() {
+    var out = '';
+    S.week.days.forEach(function (d) {
+      sessionsFor(d.date).forEach(function (s) {
+        var key = 'wk|' + d.date + '|' + s.name;
+        out += '<details class="ex" data-k="' + esc(key) + '"' + (S.open[key] ? ' open' : '') + '><summary><strong>' + esc(WEEKDAYS[utc(d.date).getUTCDay()] + ', ' + s.name) + '</strong><span class="muted small">' +
+          s.rows.length + (s.rows.length === 1 ? ' exercise' : ' exercises') + '</span></summary><div class="ex-body">' +
+          groupRows(s.rows).map(function (g) {
+            var head = g.id === 'warm' ? 'Warm-up' : g.id === 'other' ? 'Also' : 'Circuit ' + (NUM_WORDS[g.n - 1] || g.n);
+            return '<div class="bx"><p class="muted small">' + esc(head) + '</p>' + g.items.map(function (it) {
+              var t = planText(it.p), dn = doneText(it.p);
+              return '<p class="wx"><strong>' + esc(it.name) + '</strong>' + (t ? '<br>' + t : '') + (dn ? '<br><span class="wx-d">' + esc(dn) + '</span>' : '') + '</p>';
+            }).join('') + '</div>';
+          }).join('') + '</div></details>';
+      });
+    });
+    return out ? '<section class="blk"><h2>This week\'s workouts</h2>' + out + '</section>' : '';
   }
 
   /* The current block: each day's exercises with weeks 1-4, the shown week highlighted. "3 x 8 at 65%" reads as
