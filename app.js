@@ -4,7 +4,7 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbzvC5beIoMtOXww6FqY7Iv_WyoV9CyaiEjzjLoFMp1Vo5wxHPWREfQqQIU5wjt5A2wA/exec';
-  var VERSION = '21'; // keep in step with version.txt and the ?v= numbers in index.html
+  var VERSION = '22'; // keep in step with version.txt and the ?v= numbers in index.html
   var LS = { token: 'tt_token', role: 'tt_role', queue: 'tt_queue', weeks: 'tt_weeks', snooze: 'tt_snooze', vapid: 'tt_vapid', pushSaved: 'tt_push_saved', banner: 'tt_alert_banner' };
 
   var S = {
@@ -289,7 +289,7 @@
       var l = bySet[i];
       if (l) {
         if (l.weight_lb) lastW = l.weight_lb;
-        body += '<div class="logged"><span>Set ' + i + ': ' + (!countable ? 'done' : (l.weight_lb ? esc(l.weight_lb) + ' lb × ' + esc(l.reps) : esc(l.reps) + ' reps')) + (l.rpe ? ', effort ' + esc(l.rpe) : '') + '</span>' +
+        body += '<div class="logged"><span>Set ' + i + ': ' + (!countable ? 'done' : (l.weight_lb ? esc(l.weight_lb) + ' lb × ' + esc(l.reps) : esc(l.reps) + ' reps')) + '</span>' +
           '<button class="btn quiet" type="button" data-act="undoSet" data-k="' + esc(key) + '" data-set="' + i + '">Remove</button></div>';
       } else if (locked) {
         body += '<p class="muted small" style="margin-top:12px">Logging opens on the day.</p>';
@@ -303,7 +303,6 @@
         body += '<form class="setrow" data-form="set" data-k="' + esc(key) + '" data-set="' + i + '">' +
           (loaded ? '<div><label for="' + id + 'w">Set ' + i + ' weight</label><input id="' + id + 'w" name="weight_lb" type="number" inputmode="decimal" step="0.5" min="0" max="1500" value="' + esc(lastW) + '"></div>' : '') +
           '<div><label for="' + id + 'r">' + (loaded ? 'Reps' : 'Set ' + i + ' reps') + '</label><input id="' + id + 'r" name="reps" type="number" inputmode="numeric" step="1" min="0" max="100" required value="' + esc(repGuess) + '"></div>' +
-          '<div><label for="' + id + 'e">Effort 1-10</label><input id="' + id + 'e" name="rpe" type="number" inputmode="decimal" step="0.5" min="1" max="10"></div>' +
           '<button class="btn primary" type="submit">Log set ' + i + '</button></form>';
         break; // one open set at a time keeps the card short
       }
@@ -971,7 +970,7 @@
     }
     if (kind === 'set') {
       var k = f.dataset.k.split('|');
-      send({ action: 'logSet', date: k[0], session: k[1], exercise: k.slice(2).join('|'), set_no: Number(f.dataset.set), weight_lb: num(g('weight_lb')), reps: num(g('reps')), rpe: num(g('rpe')) });
+      send({ action: 'logSet', date: k[0], session: k[1], exercise: k.slice(2).join('|'), set_no: Number(f.dataset.set), weight_lb: num(g('weight_lb')), reps: num(g('reps')) });
       S.open[f.dataset.k] = true;
     } else if (kind === 'session') {
       send({ action: 'logSession', date: S.date, session: f.dataset.session, duration_min: num(g('duration_min')), rpe_0to10: num(g('rpe_0to10')) });
